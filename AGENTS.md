@@ -27,6 +27,9 @@ All integration code lives in `custom_components/periodic_lights/`:
 - `boost_control.py`: starting, stopping, expiring, and restoring boost.
 - `sensor.py`: desired-value and per-light adaptation diagnostics.
 - `image.py`, `preview.py`: native image entity and cached PNG curve rendering.
+- `simulation.py`: a day of curve values and light targets from a settings snapshot,
+  using `light_targets` so it matches what live control sends.
+- `websocket.py`: the `periodic_lights/simulate` command, registered in `async_setup`.
 - `switch.py`, `number.py`, `select.py`, `time.py`, `button.py`: user controls.
 - `runtime.py`: accessors for each setup's state, stored in `entry.runtime_data`.
   Do not put state in `hass.data`.

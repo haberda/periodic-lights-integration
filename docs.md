@@ -341,6 +341,36 @@ been tested with.
 from the `main` branch. It reimplements the curve math and solar timing in JavaScript,
 so mirror changes to `curve_math.py`, `solar_curve.py`, or `curve_model.py` there.
 
+### Simulate WebSocket command
+
+`periodic_lights/simulate` returns a day of curve values and light targets, calculated
+with the same functions the live lights use. It reads settings and sends nothing to
+lights. It is meant for a frontend that previews changes before they are applied.
+
+| Field | Meaning |
+|---|---|
+| `entry_id` | Optional. Start from this loaded setup's current settings. Without it, defaults are used. |
+| `light_id` | Optional. Apply this light's own ranges; it must be one of the setup's lights. |
+| `date` | Optional local date, `YYYY-MM-DD`. Defaults to today. |
+| `step_minutes` | Optional sample spacing, 1 to 60. Defaults to 5. |
+| `settings` | Optional overrides, with the same keys and limits as the setup's controls. `boost_until` takes an ISO time or `null`. Unknown keys are rejected. |
+
+The result has the `settings` used, in the form `settings` accepts, the day's `sun`
+times, and `points` from local midnight to the next. Each point has the curve values
+the desired-value sensors show (`desired_brightness`, `desired_color_temp`) and the
+values a light update would send (`brightness_pct`, `color_temp_kelvin`, `turns_off`).
+The command values include bedtime and per-light ranges, and are `null` for a
+disabled control.
+
+Today uses the solar cycle live control uses, read from `sun.sun`. Other dates are
+calculated for Home Assistant's location. Days without a sunrise or sunset use 6:00 to
+18:00. Boost has no stored start, so a boost applies to every point before its end.
+
+```json
+{"id": 1, "type": "periodic_lights/simulate", "entry_id": "…", "date": "2026-12-21",
+ "settings": {"shaping_function": "triangular", "max_brightness": 80}}
+```
+
 ### Dependency compatibility
 
 Pillow is the only third-party package the integration uses. Home Assistant ships
