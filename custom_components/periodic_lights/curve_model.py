@@ -32,6 +32,9 @@ class CurvePoint:
     shaped: float
     brightness: float
     kelvin: float
+    # The temperature channel's shaped value; equals ``shaped`` unless the
+    # temperature curve is separate.
+    temperature_shaped: float | None = None
 
 
 def fixed_seconds(raw: Any) -> float:
@@ -88,5 +91,9 @@ def curve_at(settings: dict, at: datetime, cycle) -> CurvePoint:
         temperature_settings, phase_at(temperature_settings, at, cycle)
     )
     return CurvePoint(
-        brightness.phase, brightness.shaped, brightness.brightness, temperature.kelvin
+        brightness.phase,
+        brightness.shaped,
+        brightness.brightness,
+        temperature.kelvin,
+        temperature.shaped,
     )

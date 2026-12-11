@@ -41,6 +41,9 @@ temperature ranges. Solar timing places the baseline peak around solar midday an
 the minimum around solar midnight; shaping controls change how the curve rises
 and falls.
 
+Administrators also get a **Periodic Lights** page in the sidebar for trying settings on a
+setup before changing them; see the [simulator panel](docs.md#simulator-panel).
+
 Periodic Lights updates lights that are already on. If you adjust a light manually,
 adaptation pauses for that light until you use **Clear overrides and update** or
 turn the light off and back on.

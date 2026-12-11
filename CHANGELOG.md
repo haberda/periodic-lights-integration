@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+
+- A `periodic_lights/simulate` WebSocket command that returns a day of curve values and
+  light targets for a setup, a light, or default settings, with optional changes and any
+  date. It uses the same calculations as the lights and sends nothing to them. See
+  [WebSocket commands](docs.md#websocket-commands).
+- A **Periodic Lights** sidebar page for administrators that shows what a setup would
+  send over a day while you try other settings, a light, or a date.
+  See [Simulator panel](docs.md#simulator-panel).
+- A `periodic_lights/setups` WebSocket command that lists the loaded setups and their
+  lights.
+- A live preview switch on the sidebar page. While it is on, the setup's lights follow
+  the page's settings; turning it off or leaving the page puts them back. Nothing is
+  saved. See [Live preview](docs.md#live-preview).
+- **Save to setup** on the sidebar page stores its ranges, curves, and update switches
+  in the setup through the setup's own controls, with one light update at the end. See
+  [Saving to a setup](docs.md#saving-to-a-setup).
+- **New setup** on the sidebar page creates a setup for the lights you pick, with the
+  page's settings, through the usual config flow. See
+  [Creating a setup from the panel](docs.md#creating-a-setup-from-the-panel).
+
 ## 0.5.3
 
 ### Changed

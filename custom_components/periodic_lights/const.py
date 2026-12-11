@@ -71,6 +71,16 @@ ATTR_BOOST_SHAPING_PARAM = "boost_shaping_param"        # float
 ATTR_BOOST_DURATION = "boost_duration"                  # minutes; 0 means until turned off
 ATTR_BOOST_CANCEL_TIMER = "pl_boost_cancel_timer"       # runtime-only expiry callback
 
+# Live preview: the panel's settings, followed by the lights until the preview ends
+ATTR_LIVE_PREVIEW_SETTINGS = "pl_live_preview_settings"  # dict overlaid on the settings
+ATTR_LIVE_PREVIEW = "pl_live_preview"                    # runtime-only session
+ATTR_LIVE_PREVIEW_RESTORE = "pl_live_preview_restore"    # cancels the pending restore
+LIVE_PREVIEW_MAX_TRANSITION = 1.0   # seconds; keeps lights close to the panel
+LIVE_PREVIEW_SETTLE = 1.0           # seconds after a transition before the next command
+
+# Set while the panel's settings are being applied; light updates wait for the last one.
+ATTR_APPLYING_SETTINGS = "pl_applying_settings"
+
 DEFAULT_MIN_BRIGHTNESS = 1
 DEFAULT_MAX_BRIGHTNESS = 100
 DEFAULT_MIN_KELVIN = 2500
@@ -79,6 +89,7 @@ DEFAULT_UPDATE_INTERVAL = 300       # seconds
 DEFAULT_TRANSITION = 5              # seconds
 DEFAULT_SHAPING_PARAM = 1.0         # Gamma=1 => baseline half-sine
 DEFAULT_SHAPING_FUNCTION = "gamma_sine"
+SHAPING_FUNCTIONS = ("gamma_sine", "time_warped_sine", "triangular", "eased_triangular")
 DEFAULT_FIXED_MIN_TIME = "00:00"
 DEFAULT_BOOST_SHAPING_FUNCTION = "gamma_sine"
 DEFAULT_BOOST_SHAPING_PARAM = 0.3   # Gamma < 1 lifts the evening while keeping the curve's shape
