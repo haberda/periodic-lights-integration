@@ -230,14 +230,15 @@ class PeriodicLightsBrightnessSensor(_BasePeriodicSensor):
         return master and brightness_enabled
 
     def _recalculate(self) -> None:
-        entry_data = self.entry_data
+        # The settings the lights follow, including boost and a live preview.
+        entry_data = effective_settings(self.entry_data)
 
         # Baseline daily phase (0 = night, 0.5 = midday, 1 = next night)
         phase, cycle = _compute_phase_with_optional_override(self.hass, entry_data)
         self._phase = phase
         self._solar_cycle = cycle
 
-        curve_settings = effective_settings(entry_data)
+        curve_settings = entry_data
         shaping_param = float(curve_settings.get(ATTR_SHAPING_PARAM, DEFAULT_SHAPING_PARAM))
         shaping_func = curve_settings.get(ATTR_SHAPING_FUNCTION, DEFAULT_SHAPING_FUNCTION)
 
@@ -269,7 +270,7 @@ class PeriodicLightsBrightnessSensor(_BasePeriodicSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs = super().extra_state_attributes
-        data = self.entry_data
+        data = effective_settings(self.entry_data)
         attrs["min_brightness"] = data.get(
             CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS
         )
@@ -337,7 +338,7 @@ class PeriodicLightsColorTempSensor(_BasePeriodicSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs = super().extra_state_attributes
-        data = self.entry_data
+        data = effective_settings(self.entry_data)
         attrs["min_kelvin"] = data.get(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN)
         attrs["max_kelvin"] = data.get(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN)
         return attrs
@@ -380,8 +381,8 @@ class PeriodicLightsAdaptationSensor(PeriodicLightsLightEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         data = self.entry_data
-        phase, _ = _compute_phase_with_optional_override(self.hass, data)
         curve_settings = effective_settings(data)
+        phase, _ = _compute_phase_with_optional_override(self.hass, curve_settings)
         shaped = apply_shaping(phase, curve_settings.get(ATTR_SHAPING_FUNCTION, DEFAULT_SHAPING_FUNCTION),
                                curve_settings.get(ATTR_SHAPING_PARAM, DEFAULT_SHAPING_PARAM))
         temperature_settings = temperature_curve_settings(curve_settings)
@@ -391,7 +392,7 @@ class PeriodicLightsAdaptationSensor(PeriodicLightsLightEntity, SensorEntity):
             temperature_settings.get(ATTR_SHAPING_FUNCTION, DEFAULT_SHAPING_FUNCTION),
             temperature_settings.get(ATTR_SHAPING_PARAM, DEFAULT_SHAPING_PARAM),
         )
-        brightness, kelvin = light_targets(data, self._light_id, shaped, temperature_shaped)
+        brightness, kelvin = light_targets(curve_settings, self._light_id, shaped, temperature_shaped)
         return {
             "light": self._light_id,
             "target_brightness_pct": brightness,

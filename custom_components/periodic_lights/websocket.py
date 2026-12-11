@@ -33,6 +33,11 @@ from .const import (
     DOMAIN,
     SHAPING_FUNCTIONS,
 )
+from .live_preview import (
+    async_start_live_preview,
+    async_stop_live_preview,
+    async_update_live_preview,
+)
 from .simulation import public_settings, simulate_day, simulation_settings
 from .solar_curve import solar_cycle_for_date
 from .temperature_curve import KEYS as TEMPERATURE_KEYS
@@ -79,6 +84,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     """Register the integration's WebSocket commands once per Home Assistant."""
     websocket_api.async_register_command(hass, ws_setups)
     websocket_api.async_register_command(hass, ws_simulate)
+    websocket_api.async_register_command(hass, ws_live_preview)
+    websocket_api.async_register_command(hass, ws_live_preview_update)
 
 
 def _loaded_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -166,3 +173,67 @@ def ws_simulate(
             "points": points,
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/live_preview",
+        vol.Required("entry_id"): str,
+        vol.Required("settings"): SETTINGS_SCHEMA,
+    }
+)
+@callback
+def ws_live_preview(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Make a setup's lights follow these settings while the subscription lasts.
+
+    Unsubscribing, or closing the connection, ends the preview and restores the
+    setup's own values. The subscriber gets {"state": "ended", "reason": ...} if
+    the preview ends any other way: "replaced" by another preview, or "unloaded".
+    """
+    entry_id = msg["entry_id"]
+    if _loaded_entry_data(hass, entry_id) is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"No loaded {DOMAIN} entry {entry_id}"
+        )
+        return
+
+    @callback
+    def on_end(reason: str) -> None:
+        connection.subscriptions.pop(msg["id"], None)
+        connection.send_message(
+            websocket_api.event_message(msg["id"], {"state": "ended", "reason": reason})
+        )
+
+    @callback
+    def unsubscribe() -> None:
+        async_stop_live_preview(hass, entry_id, connection)
+
+    # The connection owns the preview, so its update commands can change it.
+    async_start_live_preview(hass, entry_id, msg["settings"], connection, on_end)
+    connection.subscriptions[msg["id"]] = unsubscribe
+    connection.send_result(msg["id"])
+    connection.send_message(websocket_api.event_message(msg["id"], {"state": "active"}))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/live_preview/update",
+        vol.Required("entry_id"): str,
+        vol.Required("settings"): SETTINGS_SCHEMA,
+    }
+)
+@callback
+def ws_live_preview_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change the settings of this connection's preview of a setup."""
+    if not async_update_live_preview(hass, msg["entry_id"], msg["settings"], connection):
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "This connection has no live preview of that entry"
+        )
+        return
+    connection.send_result(msg["id"])

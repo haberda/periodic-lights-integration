@@ -75,6 +75,7 @@ from .light_selection import (
     get_effective,
 )
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
+from .live_preview import end_live_preview_on_unload
 from .panel import async_register_panel
 from .websocket import async_register_websocket_commands
 
@@ -628,6 +629,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry_state:
         cancel_pending_light_updates(entry_state)
         cancel_boost_timer(entry_state)
+        end_live_preview_on_unload(entry_state)
         entry_state[ATTR_STOP_LIGHT_UPDATES]()
         # Unsubscribe global on/off listener
         unsub = entry_state.get(ATTR_LIGHT_ON_LISTENER)

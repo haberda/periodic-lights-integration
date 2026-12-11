@@ -86,7 +86,7 @@ def load_runtime():
     module('homeassistant.helpers.entity_platform', AddEntitiesCallback=object)
     module('homeassistant.helpers.restore_state', RestoreEntity=RestoreEntity)
     core_state = SimpleNamespace(running='running', starting='starting')
-    module('homeassistant.core', Context=lambda: SimpleNamespace(user_id=None), HomeAssistant=object,
+    module('homeassistant.core', Context=lambda: SimpleNamespace(user_id=None), HomeAssistant=object, CALLBACK_TYPE=object,
            callback=lambda fn: fn, CoreState=core_state, Event=object)
 
     def async_at_started(hass, at_start_cb):
@@ -107,7 +107,8 @@ def load_runtime():
     module('voluptuous', Invalid=type('Invalid', (Exception,), {}), Schema=Mock(), Required=Mock(),
            Optional=Mock(), All=Mock(), Any=Mock(), Coerce=Mock(), Range=Mock(), In=Mock())
     module('homeassistant.components.websocket_api', websocket_command=lambda schema: lambda fn: fn,
-           async_register_command=Mock(), ActiveConnection=object, ERR_NOT_FOUND='not_found')
+           async_register_command=Mock(), ActiveConnection=object, ERR_NOT_FOUND='not_found',
+           require_admin=lambda fn: fn, event_message=Mock())
     module('homeassistant.exceptions', HomeAssistantError=type('HomeAssistantError', (Exception,), {}))
     module('homeassistant.const', EVENT_HOMEASSISTANT_STARTED='started')
     module('homeassistant.helpers')
@@ -130,7 +131,7 @@ def load_runtime():
            parse_datetime=lambda value: datetime.fromisoformat(value))
     package = module('review_periodic_lights', __path__=[str(ROOT)])
     with patch.dict(sys.modules, modules):
-        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'websocket', 'panel', 'temperature_entities', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
+        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'websocket', 'panel', 'temperature_entities', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
             spec = importlib.util.spec_from_file_location(f'{package.__name__}.{name}', ROOT / f'{name}.py')
             loaded = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = loaded

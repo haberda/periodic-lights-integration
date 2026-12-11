@@ -71,6 +71,13 @@ ATTR_BOOST_SHAPING_PARAM = "boost_shaping_param"        # float
 ATTR_BOOST_DURATION = "boost_duration"                  # minutes; 0 means until turned off
 ATTR_BOOST_CANCEL_TIMER = "pl_boost_cancel_timer"       # runtime-only expiry callback
 
+# Live preview: the panel's settings, followed by the lights until the preview ends
+ATTR_LIVE_PREVIEW_SETTINGS = "pl_live_preview_settings"  # dict overlaid on the settings
+ATTR_LIVE_PREVIEW = "pl_live_preview"                    # runtime-only session
+ATTR_LIVE_PREVIEW_RESTORE = "pl_live_preview_restore"    # cancels the pending restore
+LIVE_PREVIEW_MAX_TRANSITION = 1.0   # seconds; keeps lights close to the panel
+LIVE_PREVIEW_SETTLE = 1.0           # seconds after a transition before the next command
+
 DEFAULT_MIN_BRIGHTNESS = 1
 DEFAULT_MAX_BRIGHTNESS = 100
 DEFAULT_MIN_KELVIN = 2500
