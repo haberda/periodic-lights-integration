@@ -21,6 +21,7 @@ from .const import (
     ATTR_BRIGHTNESS_ENABLED,
     ATTR_COLOR_TEMP_ENABLED,
     ATTR_FIXED_MIN_TIME,
+    ATTR_LIGHT_SETTINGS,
     ATTR_SHAPING_FUNCTION,
     ATTR_SHAPING_PARAM,
     ATTR_USE_FIXED_MIN_TIME,
@@ -76,6 +77,7 @@ SETTINGS_SCHEMA = vol.Schema(
 @callback
 def async_register_websocket_commands(hass: HomeAssistant) -> None:
     """Register the integration's WebSocket commands once per Home Assistant."""
+    websocket_api.async_register_command(hass, ws_setups)
     websocket_api.async_register_command(hass, ws_simulate)
 
 
@@ -85,6 +87,20 @@ def _loaded_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | N
         return None
     data = getattr(entry, "runtime_data", None)
     return data if isinstance(data, dict) else None
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/setups"})
+@callback
+def ws_setups(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """List the loaded setups and their lights, sorted by title."""
+    setups = [
+        {"entry_id": entry.entry_id, "title": entry.title, "lights": list(data.get(CONF_LIGHTS, []))}
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if (data := _loaded_entry_data(hass, entry.entry_id)) is not None
+    ]
+    connection.send_result(msg["id"], sorted(setups, key=lambda setup: setup["title"].casefold()))
 
 
 @websocket_api.websocket_command(
@@ -138,6 +154,9 @@ def ws_simulate(
             "entry_id": entry_id,
             "light_id": light_id,
             "settings": public_settings(settings),
+            # The setup's lights, and the chosen light's own ranges, if any.
+            "lights": list(base.get(CONF_LIGHTS, [])) if base is not None else [],
+            "light_ranges": dict(settings.get(ATTR_LIGHT_SETTINGS, {}).get(light_id) or {}),
             "sun": {
                 "sunrise": cycle.sunrise.isoformat(),
                 "sunset": cycle.sunset.isoformat(),

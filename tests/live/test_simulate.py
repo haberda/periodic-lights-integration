@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.periodic_lights.const import DOMAIN
 
@@ -44,6 +45,8 @@ async def test_simulates_a_loaded_setup_with_its_current_settings(hass, house, h
     assert datetime.fromisoformat(first["time"]).hour == 0
     assert datetime.fromisoformat(last["time"]).date().isoformat() == "2025-06-22"
     assert {"brightness_pct", "color_temp_kelvin", "desired_brightness", "turns_off"} <= first.keys()
+    assert result["lights"] == ["light.living_lamp"]
+    assert result["light_ranges"] == {}
 
 
 async def test_overrides_apply_without_changing_the_setup(hass, house, hass_ws_client):
@@ -128,3 +131,33 @@ async def test_light_id_applies_that_lights_own_range(hass, house, hass_ws_clien
 
     assert msg["success"], msg
     assert max(p["brightness_pct"] for p in msg["result"]["points"]) == 30
+    assert msg["result"]["light_ranges"] == {"max_brightness": 30}
+
+
+async def test_setups_lists_loaded_entries_with_their_lights(hass, house, hass_ws_client):
+    def entry(title, lights):
+        result = MockConfigEntry(
+            domain=DOMAIN, title=title, unique_id=title,
+            data={"name": title, "manual_lights": lights, "transition": 0},
+        )
+        result.add_to_hass(hass)
+        return result
+
+    dining = make_entry(hass)
+    await setup(hass, dining)
+    hallway = entry("Hallway", ["light.kitchen_lamp"])
+    await setup(hass, hallway)
+    await hass.config_entries.async_unload(hallway.entry_id)
+    attic = entry("attic", ["light.living_ceiling"])
+    await setup(hass, attic)
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/setups"})
+    msg = await client.receive_json()
+
+    assert msg["success"], msg
+    # Sorted by title; an unloaded setup is left out.
+    assert msg["result"] == [
+        {"entry_id": attic.entry_id, "title": attic.title, "lights": ["light.living_ceiling"]},
+        {"entry_id": dining.entry_id, "title": dining.title, "lights": ["light.living_lamp"]},
+    ]
