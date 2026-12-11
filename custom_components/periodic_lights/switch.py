@@ -96,6 +96,9 @@ class _BasePeriodicSwitch(PeriodicLightsEntity, RestoreEntity, SwitchEntity):
 
 
 class PeriodicLightsMasterSwitch(_BasePeriodicSwitch):
+    # The controlled set changes whenever a light turns on or off.
+    _unrecorded_attributes = frozenset({"controlled_lights", "controlled_light_names"})
+
     def __init__(self, hass: HomeAssistant, entry_id: str, setup_name: str, lights: list[str]) -> None:
         super().__init__(hass, entry_id, setup_name)
         self._lights = lights
