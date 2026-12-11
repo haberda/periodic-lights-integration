@@ -5,6 +5,7 @@
 - [Configuration](#configuration)
 - [Shaping functions](#shaping-functions)
 - [Daily curve preview](#daily-curve-preview)
+- [Simulator panel](#simulator-panel)
 - [Per-light adaptation diagnostics](#per-light-adaptation-diagnostics)
 - [Separate temperature curve](#separate-temperature-curve)
 - [Avoiding redundant light commands](#avoiding-redundant-light-commands)
@@ -244,6 +245,22 @@ Per-light ranges, manual overrides, and light on/off state are not forecasts in 
 setup-wide graph. Daylight-saving days contain 23 or 25 actual hours where applicable.
 The image has no hover tooltips and requires no custom dashboard resource.
 
+## Simulator panel
+
+Administrators get a **Periodic Lights** page in the sidebar. Choose a setup and,
+optionally, one of its lights, then change the ranges, curve, boost, and bedtime to see
+the brightness and color temperature the lights would get over a day. Any date can be
+shown, with sun times for your home's location. Hover over the chart or drag the time
+slider to read the values at a time.
+
+The panel loads the setup's current settings, and **Reload setup's settings** brings
+them back after you change things. Changes in the panel are a preview only: they are
+not saved and are not sent to your lights. Its values come from the same calculations
+the lights use, including per-light ranges and rounding.
+
+A setup has no boost start time or bedtime schedule, so the panel lets you choose a
+window for each. An active boost or bedtime is shown as starting now.
+
 ## Per-light adaptation diagnostics
 
 Each configured light has an **Adaptation** diagnostic sensor on the setup's device page.
@@ -341,7 +358,17 @@ been tested with.
 from the `main` branch. It reimplements the curve math and solar timing in JavaScript,
 so mirror changes to `curve_math.py`, `solar_curve.py`, or `curve_model.py` there.
 
-### Simulate WebSocket command
+The sidebar panel is `custom_components/periodic_lights/panel/periodic-lights-panel.js`,
+a plain web component with no build step. `panel.py` serves it at
+`/periodic_lights_static/` and registers it with `panel_custom` when the frontend is
+loaded. The panel has no curve math of its own: it draws only what the WebSocket commands
+return. Its module URL carries the integration version, so browsers fetch it again after
+an upgrade.
+
+### WebSocket commands
+
+`periodic_lights/setups` lists the loaded setups, sorted by title, with each one's
+`entry_id`, `title`, and `lights`.
 
 `periodic_lights/simulate` returns a day of curve values and light targets, calculated
 with the same functions the live lights use. It reads settings and sends nothing to
@@ -355,8 +382,9 @@ lights. It is meant for a frontend that previews changes before they are applied
 | `step_minutes` | Optional sample spacing, 1 to 60. Defaults to 5. |
 | `settings` | Optional overrides, with the same keys and limits as the setup's controls. `boost_until` takes an ISO time or `null`. Unknown keys are rejected. |
 
-The result has the `settings` used, in the form `settings` accepts, the day's `sun`
-times, and `points` from local midnight to the next. Each point has the curve values
+The result has the `settings` used, in the form `settings` accepts, the setup's
+`lights`, the chosen light's own `light_ranges`, the day's `sun` times, and `points`
+from local midnight to the next. Each point has the curve values
 the desired-value sensors show (`desired_brightness`, `desired_color_temp`) and the
 values a light update would send (`brightness_pct`, `color_temp_kelvin`, `turns_off`).
 The command values include bedtime and per-light ranges, and are `null` for a

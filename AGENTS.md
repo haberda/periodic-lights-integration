@@ -29,7 +29,10 @@ All integration code lives in `custom_components/periodic_lights/`:
 - `image.py`, `preview.py`: native image entity and cached PNG curve rendering.
 - `simulation.py`: a day of curve values and light targets from a settings snapshot,
   using `light_targets` so it matches what live control sends.
-- `websocket.py`: the `periodic_lights/simulate` command, registered in `async_setup`.
+- `websocket.py`: the `periodic_lights/setups` and `periodic_lights/simulate` commands,
+  registered in `async_setup`.
+- `panel.py`, `panel/periodic-lights-panel.js`: the admin sidebar panel. The panel
+  draws only what the WebSocket commands return; keep curve math out of it.
 - `switch.py`, `number.py`, `select.py`, `time.py`, `button.py`: user controls.
 - `runtime.py`: accessors for each setup's state, stored in `entry.runtime_data`.
   Do not put state in `hass.data`.
@@ -110,7 +113,9 @@ that distinction and any checks you could not run.
 its neighboring `tests/curve_math.py` is not the production math module. Test actual
 integration calculations rather than relying on the plot script.
 
-For preview changes, also render and inspect a sample PNG. For documentation-only
+For preview changes, also render and inspect a sample PNG. For panel changes, run
+`node --check` on the panel module and try the panel in a browser against a running Home
+Assistant; the test suites do not load the frontend. For documentation-only
 changes, check local links, heading anchors, image paths, and whitespace; a full
 runtime test run is unnecessary.
 

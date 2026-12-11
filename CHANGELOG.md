@@ -7,7 +7,12 @@
 - A `periodic_lights/simulate` WebSocket command that returns a day of curve values and
   light targets for a setup, a light, or default settings, with optional changes and any
   date. It uses the same calculations as the lights and sends nothing to them. See
-  [Simulate WebSocket command](docs.md#simulate-websocket-command).
+  [WebSocket commands](docs.md#websocket-commands).
+- A **Periodic Lights** sidebar page for administrators that shows what a setup would
+  send over a day while you try other settings, a light, or a date. It changes nothing.
+  See [Simulator panel](docs.md#simulator-panel).
+- A `periodic_lights/setups` WebSocket command that lists the loaded setups and their
+  lights.
 
 ## 0.5.3
 
