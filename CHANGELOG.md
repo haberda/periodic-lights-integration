@@ -9,10 +9,13 @@
   date. It uses the same calculations as the lights and sends nothing to them. See
   [WebSocket commands](docs.md#websocket-commands).
 - A **Periodic Lights** sidebar page for administrators that shows what a setup would
-  send over a day while you try other settings, a light, or a date. It changes nothing.
+  send over a day while you try other settings, a light, or a date.
   See [Simulator panel](docs.md#simulator-panel).
 - A `periodic_lights/setups` WebSocket command that lists the loaded setups and their
   lights.
+- A live preview switch on the sidebar page. While it is on, the setup's lights follow
+  the page's settings; turning it off or leaving the page puts them back. Nothing is
+  saved. See [Live preview](docs.md#live-preview).
 
 ## 0.5.3
 

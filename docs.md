@@ -254,12 +254,26 @@ shown, with sun times for your home's location. Hover over the chart or drag the
 slider to read the values at a time.
 
 The panel loads the setup's current settings, and **Reload setup's settings** brings
-them back after you change things. Changes in the panel are a preview only: they are
-not saved and are not sent to your lights. Its values come from the same calculations
-the lights use, including per-light ranges and rounding.
+them back after you change things. Changes in the panel are not saved. Its values come
+from the same calculations the lights use, including per-light ranges and rounding.
 
 A setup has no boost start time or bedtime schedule, so the panel lets you choose a
 window for each. An active boost or bedtime is shown as starting now.
+
+### Live preview
+
+Turn on **Live preview on the lights** to have the setup's lights follow the panel's
+settings at the current time. Boost and bedtime apply when now falls inside their
+windows. The setup's sensors and preview image follow the same settings while the
+preview is on. Lights that are off, overridden, or not adapting are left alone, as
+usual.
+
+Commands during a preview use a transition of at most one second and are at least a
+second apart after it finishes, so a fast run of slider changes sends the latest
+values rather than every step. The preview ends when you turn it off, pick another
+setup, or leave the page, and the lights go back to the setup's own values with its
+usual transition. Nothing is saved. One preview runs per setup: starting one in another
+browser ends the first, and reloading the setup ends it too.
 
 ## Per-light adaptation diagnostics
 
@@ -398,6 +412,22 @@ calculated for Home Assistant's location. Days without a sunrise or sunset use 6
 {"id": 1, "type": "periodic_lights/simulate", "entry_id": "…", "date": "2026-12-21",
  "settings": {"shaping_function": "triangular", "max_brightness": 80}}
 ```
+
+`periodic_lights/live_preview` makes a loaded setup's lights follow `settings` (as in
+`simulate`, including `boost_active` and `bedtime`) until the subscription ends. It
+requires an administrator. After the result it sends `{"state": "active"}`.
+Unsubscribing or closing the connection ends the preview and sends the setup's own
+values again. If the preview ends another way, the subscriber gets
+`{"state": "ended", "reason": "replaced"}` when another preview of the setup starts,
+or `"unloaded"` when the setup unloads.
+`periodic_lights/live_preview/update`, with `entry_id` and `settings`, changes the
+settings of the same connection's preview.
+
+The preview settings are held in the setup's runtime data and applied by
+`effective_settings`, so light commands, the sensors, and the image all use them.
+Transitions are capped at `LIVE_PREVIEW_MAX_TRANSITION` and commands are spaced by the
+transition plus `LIVE_PREVIEW_SETTLE`, so a light's reports from one command do not
+arrive during the next one and look like a manual change.
 
 ### Dependency compatibility
 

@@ -1,6 +1,7 @@
 // Periodic Lights sidebar panel. Every value it draws comes from the integration's
 // periodic_lights/simulate WebSocket command, so it uses the same math as the lights.
-// It changes nothing: edits here are a preview of what a setup would do.
+// It changes nothing, except during a live preview, which the user turns on: then the
+// setup's lights follow the panel's settings until it is turned off or the page closes.
 
 const DOMAIN = "periodic_lights";
 const STORAGE_KEY = "periodic-lights-panel:entry";
@@ -115,14 +116,15 @@ svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
 .suntimes b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .notice { border-left: 3px solid var(--warn); padding: 6px 10px; font-size: 13px; color: var(--text); background: var(--input); border-radius: 4px; }
 .loading { opacity: .55; transition: opacity .2s; }
+.notice.live { border-left-color: var(--accent); }
 `;
 
 const TEMPLATE = `
 <div class="toolbar"><span id="menu"></span><div class="title">Periodic Lights</div></div>
 <header>
   <p>See the brightness and color temperature a setup sends over a day, for any date at your home's
-  location. Values come from the integration's own calculations. Changes here are a preview: they are
-  not saved and are not sent to your lights.</p>
+  location. Values come from the integration's own calculations. Changes here are not saved. They are
+  sent to your lights only while live preview is on.</p>
 </header>
 <main>
 <aside>
@@ -135,6 +137,9 @@ const TEMPLATE = `
       <div class="row two"><label for="date">Date</label><input type="date" id="date"></div>
       <div class="row"><label for="doy">Day of year</label><input type="range" id="doy" min="1" max="366" step="1"><output id="doyOut"></output></div>
       <div class="buttons"><button type="button" id="reload">Reload setup's settings</button></div>
+      <label class="check"><input type="checkbox" id="live"> Live preview on the lights</label>
+      <p class="hint" id="liveHint">The setup's lights that are on and adapting follow these settings at the
+      current time, until you turn this off or leave this page. Nothing is saved.</p>
     </fieldset>
   </div>
   <div class="card">
@@ -201,6 +206,7 @@ const TEMPLATE = `
 </aside>
 <section class="right">
   <div class="notice" id="error" hidden></div>
+  <div class="notice live" id="liveNotice" hidden></div>
   <div class="card" id="chartCard">
     <div class="legend">
       <span style="--c: var(--accent)">Brightness sent (left axis)</span>
@@ -243,6 +249,7 @@ class PeriodicLightsPanel extends HTMLElement {
     this._timer = null;
     this._debounce = null;
     this._started = false;
+    this._live = null;
   }
 
   set hass(hass) {
@@ -264,6 +271,8 @@ class PeriodicLightsPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._stopPlay();
+    // Leaving the panel ends a live preview; closing the page does too, on the server.
+    this._stopLive();
   }
 
   $(id) { return this.shadowRoot.getElementById(id); }
@@ -282,6 +291,7 @@ class PeriodicLightsPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("aside input, aside select").forEach((e) => e.addEventListener("input", (ev) => this._onInput(ev)));
     this.$("t").addEventListener("input", (ev) => { this._idx = +ev.target.value; this._drawCursor(); });
     this.$("reload").onclick = () => this._loadSetup();
+    this.$("live").addEventListener("change", (ev) => (ev.target.checked ? this._startLive() : this._stopLive()));
     this.$("now").onclick = () => this._goNow();
     this.$("play").onclick = () => (this._timer ? this._stopPlay() : this._startPlay());
     this._loadEntries();
@@ -331,6 +341,7 @@ class PeriodicLightsPanel extends HTMLElement {
     if (!result.lights.includes(this.S.light)) this.S.light = "";
     lights.value = this.S.light;
     this.$("lightRow").hidden = !this.S.entry;
+    this.$("live").disabled = !this.S.entry;
     this._syncInputs();
     this._refresh(true);
   }
@@ -383,7 +394,7 @@ class PeriodicLightsPanel extends HTMLElement {
   // ---------- Requests ----------
   _refresh(now = false) {
     clearTimeout(this._debounce);
-    this._debounce = setTimeout(() => this._fetch(), now ? 0 : 120);
+    this._debounce = setTimeout(() => { this._fetch(); this._pushLive(); }, now ? 0 : 120);
   }
 
   async _fetch() {
@@ -465,10 +476,12 @@ class PeriodicLightsPanel extends HTMLElement {
     if (NUM.includes(id)) S[id] = +ev.target.value;
     else if (TXT.includes(id)) { if (!ev.target.value) return; S[id] = ev.target.value; }
     else if (BOOL.includes(id)) S[id] = ev.target.checked;
+    else if (id === "live") return;
     else if (id === "doy") {
       const d = new Date(Date.UTC(+S.date.slice(0, 4), 0, +ev.target.value));
       S.date = d.toISOString().slice(0, 10); $("date").value = S.date;
     } else if (id === "entry") {
+      this._stopLive();
       S.entry = ev.target.value; S.light = "";
       localStorage.setItem(STORAGE_KEY, S.entry);
       this._loadSetup();
@@ -505,6 +518,74 @@ class PeriodicLightsPanel extends HTMLElement {
   _stopPlay() {
     clearInterval(this._timer); this._timer = null;
     if (this.shadowRoot.getElementById("play")) this.$("play").textContent = "▶";
+  }
+
+  // ---------- Live preview ----------
+  // The settings that apply now: boost and bedtime are on if now is in their window.
+  _liveSettings() {
+    const S = this.S, now = this._nowParts().min, bA = toMin(S.bStart);
+    const inBoost = S.boost && (S.bDur === 0 ? now >= bA : S.bDur >= 1440 || inWindow(now, bA, (bA + S.bDur) % 1440));
+    const inBed = S.bed && inWindow(now, toMin(S.bedOn), toMin(S.bedOff));
+    return this._settings({ boost_active: inBoost, boost_until: null, bedtime: inBed });
+  }
+
+  async _startLive() {
+    if (!this.S.entry || this._live) return;
+    const entry = this.S.entry, settings = this._liveSettings();
+    const live = { entry, sent: JSON.stringify(settings), unsub: null, timer: null };
+    this._live = live;
+    try {
+      live.unsub = await this._hass.connection.subscribeMessage((ev) => this._onLiveEvent(live, ev),
+        { type: `${DOMAIN}/live_preview`, entry_id: entry, settings });
+    } catch (err) {
+      if (this._live === live) this._live = null;
+      this.$("live").checked = false;
+      this._showError(`Could not start live preview: ${err.message || err.code || err}`);
+      return;
+    }
+    if (this._live !== live) { live.unsub(); return; }
+    // Boost and bedtime windows start and end as time passes.
+    live.timer = setInterval(() => this._pushLive(), 30000);
+    this._setLiveNotice(`Live preview is on. ${this.$("entry").selectedOptions[0]?.text || "The setup"}'s lights follow these settings.`);
+  }
+
+  _onLiveEvent(live, ev) {
+    if (ev.state !== "ended" || this._live !== live) return;
+    clearInterval(live.timer);
+    this._live = null;
+    this.$("live").checked = false;
+    const why = ev.reason === "replaced" ? "a live preview was started somewhere else" : "the setup was reloaded";
+    this._setLiveNotice(`Live preview ended because ${why}.`);
+  }
+
+  async _pushLive() {
+    const live = this._live;
+    if (!live || !live.unsub) return;
+    const settings = this._liveSettings(), sent = JSON.stringify(settings);
+    if (sent === live.sent) return;
+    live.sent = sent;
+    try {
+      await this._hass.callWS({ type: `${DOMAIN}/live_preview/update`, entry_id: live.entry, settings });
+    } catch (err) {
+      if (this._live === live) this._onLiveEvent(live, { state: "ended", reason: "unloaded" });
+    }
+  }
+
+  _stopLive() {
+    const live = this._live;
+    this._live = null;
+    if (!live) return;
+    clearInterval(live.timer);
+    if (live.unsub) live.unsub().catch(() => {});
+    if (this.shadowRoot.getElementById("live")) {
+      this.$("live").checked = false;
+      this._setLiveNotice(null);
+    }
+  }
+
+  _setLiveNotice(text) {
+    this.$("liveNotice").hidden = !text;
+    this.$("liveNotice").textContent = text || "";
   }
 
   _showError(text) {
