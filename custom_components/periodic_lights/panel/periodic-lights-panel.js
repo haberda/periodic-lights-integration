@@ -1,8 +1,9 @@
 // Periodic Lights sidebar panel. Every value it draws comes from the integration's
 // periodic_lights/simulate WebSocket command, so it uses the same math as the lights.
 // It changes nothing unless the user asks: a live preview makes the setup's lights follow
-// the panel's settings until it is turned off or the page closes, and "Save to setup"
-// stores the settings through the setup's own control entities.
+// the panel's settings until it is turned off or the page closes, "Save to setup"
+// stores the settings through the setup's own control entities, and "New setup" creates
+// a setup through the config flow and saves the settings to it.
 
 const DOMAIN = "periodic_lights";
 const STORAGE_KEY = "periodic-lights-panel:entry";
@@ -115,6 +116,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button:disabled { opacity: .5; cursor: default; }
 .confirm { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 10px; font-size: 13px; }
 .confirm p { margin: 0; }
+.confirm .row { margin-top: 8px; }
+input[type=text], input[type=search] { width: 100%; box-sizing: border-box; background: var(--input); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font: inherit; font-size: 13px; }
+.picklist { max-height: 180px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px;
+  margin-top: 6px; padding: 2px 8px; }
+.picklist .check { margin: 4px 0; }
 section.right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 svg { display: block; width: 100%; height: auto; user-select: none; }
 svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
@@ -154,13 +161,24 @@ const TEMPLATE = `
       <div class="row two"><label for="date">Date</label><input type="date" id="date"></div>
       <div class="row"><label for="doy">Day of year</label><input type="range" id="doy" min="1" max="366" step="1"><output id="doyOut"></output></div>
       <div class="buttons"><button type="button" id="reload">Reload setup's settings</button>
-        <button type="button" id="save">Save to setup…</button></div>
+        <button type="button" id="save">Save to setup…</button>
+        <button type="button" id="create">New setup…</button></div>
       <div class="confirm" id="saveConfirm" hidden>
         <p id="saveQuestion"></p>
         <div class="buttons"><button type="button" class="primary" id="saveYes">Save</button>
           <button type="button" id="saveNo">Cancel</button></div>
       </div>
       <p class="hint" id="saveStatus" role="status" hidden></p>
+      <div class="confirm" id="createForm" hidden>
+        <p>Create a setup with these settings. To choose lights by area or label, use the setup's
+        Configure button afterwards.</p>
+        <div class="row two"><label for="newName">Name</label><input type="text" id="newName" autocomplete="off"></div>
+        <div class="row two"><label for="newFilter">Lights</label><input type="search" id="newFilter" placeholder="Filter"></div>
+        <div class="picklist" id="newLights"></div>
+        <p class="hint" id="newCount"></p>
+        <div class="buttons"><button type="button" class="primary" id="createYes">Create</button>
+          <button type="button" id="createNo">Cancel</button></div>
+      </div>
       <label class="check"><input type="checkbox" id="live"> Live preview on the lights</label>
       <p class="hint" id="liveHint">The setup's lights that are on and adapting follow these settings at the
       current time, until you turn this off or leave this page. Nothing is saved.</p>
@@ -318,6 +336,11 @@ class PeriodicLightsPanel extends HTMLElement {
     this.$("save").onclick = () => this._askSave();
     this.$("saveYes").onclick = () => this._save();
     this.$("saveNo").onclick = () => this._setSaveConfirm(false);
+    this.$("create").onclick = () => this._openCreate();
+    this.$("createYes").onclick = () => this._create();
+    this.$("createNo").onclick = () => this._closeCreate();
+    this.$("newFilter").addEventListener("input", () => this._filterCreate());
+    this.$("newLights").addEventListener("change", () => this._countCreate());
     this.$("live").addEventListener("change", (ev) => (ev.target.checked ? this._startLive() : this._stopLive()));
     this.$("now").onclick = () => this._goNow();
     this.$("play").onclick = () => (this._timer ? this._stopPlay() : this._startPlay());
@@ -652,6 +675,80 @@ class PeriodicLightsPanel extends HTMLElement {
     } finally {
       this.$("saveYes").disabled = false;
       this._setSaveConfirm(false);
+    }
+  }
+
+  // ---------- New setup ----------
+  _openCreate() {
+    this._setSaveConfirm(false);
+    this._setSaveStatus(null);
+    const list = this.$("newLights");
+    list.innerHTML = "";
+    // Lights that only switch on and off cannot be adapted; the config flow drops them too.
+    const lights = Object.values(this._hass.states || {})
+      .filter((s) => s.entity_id.startsWith("light.")
+        && !(s.attributes.supported_color_modes || []).every((m) => m === "onoff"))
+      .map((s) => [s.entity_id, s.attributes.friendly_name || s.entity_id])
+      .sort((a, b) => a[1].localeCompare(b[1]));
+    for (const [id, name] of lights) {
+      const label = document.createElement("label");
+      label.className = "check";
+      label.dataset.search = `${name} ${id}`.toLowerCase();
+      const box = document.createElement("input");
+      box.type = "checkbox"; box.value = id;
+      label.append(box, ` ${name}`);
+      list.append(label);
+    }
+    if (!lights.length) list.textContent = "No lights that can be adapted.";
+    this.$("newName").value = "";
+    this.$("newFilter").value = "";
+    this._countCreate();
+    this.$("createForm").hidden = false;
+    this.$("create").hidden = true;
+    this.$("newName").focus();
+  }
+
+  _closeCreate() {
+    this.$("createForm").hidden = true;
+    this.$("create").hidden = false;
+  }
+
+  _filterCreate() {
+    const q = this.$("newFilter").value.trim().toLowerCase();
+    for (const label of this.$("newLights").querySelectorAll("label")) label.hidden = !!q && !label.dataset.search.includes(q);
+  }
+
+  _pickedLights() {
+    return [...this.$("newLights").querySelectorAll("input:checked")].map((b) => b.value);
+  }
+
+  _countCreate() {
+    const n = this._pickedLights().length;
+    this.$("newCount").textContent = `${n} light${n === 1 ? "" : "s"} selected.`;
+  }
+
+  async _create() {
+    const name = this.$("newName").value.trim(), lights = this._pickedLights();
+    if (!name || !lights.length) {
+      this._setSaveStatus(!name ? "Enter a name for the new setup." : "Select at least one light.");
+      return;
+    }
+    const settings = this._settings();
+    delete settings.boost_active; delete settings.bedtime;
+    this.$("createYes").disabled = true;
+    try {
+      const result = await this._hass.callWS({ type: `${DOMAIN}/create`, name, lights, settings });
+      this._closeCreate();
+      this._stopLive();
+      localStorage.setItem(STORAGE_KEY, result.entry_id);
+      await this._loadEntries();
+      let text = `Created ${name} with these settings.`;
+      if (result.skipped.length) text += ` Not saved: ${result.skipped.map((k) => KEY_LABELS[k] || k).join(", ")}.`;
+      this._setSaveStatus(text);
+    } catch (err) {
+      this._setSaveStatus(`Could not create ${name}: ${err.message || err.code || err}`);
+    } finally {
+      this.$("createYes").disabled = false;
     }
   }
 

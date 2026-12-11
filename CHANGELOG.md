@@ -19,6 +19,9 @@
 - **Save to setup** on the sidebar page stores its ranges, curves, and update switches
   in the setup through the setup's own controls, with one light update at the end. See
   [Saving to a setup](docs.md#saving-to-a-setup).
+- **New setup** on the sidebar page creates a setup for the lights you pick, with the
+  page's settings, through the usual config flow. See
+  [Creating a setup from the panel](docs.md#creating-a-setup-from-the-panel).
 
 ## 0.5.3
 

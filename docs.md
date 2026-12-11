@@ -290,6 +290,18 @@ changed; the panel's ranges are the setup's shared ones. The temperature curve s
 are saved only when the separate temperature curve is on. A setting whose control
 entity is disabled is skipped, and the panel says which.
 
+### Creating a setup from the panel
+
+**New setup** creates a setup with the panel's settings. Enter a name and pick its
+lights; lights that only switch on and off are not listed. The setup is created by the
+same config flow as **Add integration**, so the same checks apply: the name must be new,
+at least one light must support brightness or color temperature, and the minimums must
+not be above the maximums. The panel's ranges go into the new setup, the rest of its
+settings are then saved as with **Save to setup**, and the panel switches to it.
+
+The panel picks lights by name only. To choose lights by area or label, or to change
+the update interval or transition, use the setup's **Configure** button afterwards.
+
 ## Per-light adaptation diagnostics
 
 Each configured light has an **Adaptation** diagnostic sensor on the setup's device page.
@@ -446,6 +458,14 @@ ignored while the separate temperature curve is off. The result lists the settin
 were `changed` and those `skipped` because their entity is missing or disabled. Light
 updates are held while the actions run and one forced update follows. If an action
 fails, the command returns `apply_failed` and the settings before it stay changed.
+
+`periodic_lights/create`, with `name`, `lights` (entity IDs), and `settings`, runs the
+config flow's user step with those lights, the `settings` ranges, and the default
+interval, transition, and selection rules, then applies the rest of `settings` to the
+new setup. It requires an administrator. The result has the new `entry_id` plus
+`changed` and `skipped` as for apply. If the flow refuses, the error code is its reason
+(`no_lights`, `min_brightness_greater_than_max`, `min_kelvin_greater_than_max`, or
+`already_configured`) and no flow is left open.
 
 The preview settings are held in the setup's runtime data and applied by
 `effective_settings`, so light commands, the sensors, and the image all use them.
