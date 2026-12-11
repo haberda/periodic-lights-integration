@@ -96,6 +96,9 @@ class _BasePeriodicSwitch(PeriodicLightsEntity, RestoreEntity, SwitchEntity):
 
 
 class PeriodicLightsMasterSwitch(_BasePeriodicSwitch):
+    # The controlled set changes whenever a light turns on or off.
+    _unrecorded_attributes = frozenset({"controlled_lights", "controlled_light_names"})
+
     def __init__(self, hass: HomeAssistant, entry_id: str, setup_name: str, lights: list[str]) -> None:
         super().__init__(hass, entry_id, setup_name)
         self._lights = lights
@@ -216,8 +219,6 @@ class PeriodicLightsMasterSwitch(_BasePeriodicSwitch):
         async_dispatcher_send(self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}")
         self.async_write_ha_state()
 
-
-# --- The other switches are unchanged except we keep refresh sends; leaving your implementation as-is ---
 
 class PeriodicLightsBrightnessSwitch(_BasePeriodicSwitch):
     def __init__(self, hass: HomeAssistant, entry_id: str, setup_name: str) -> None:

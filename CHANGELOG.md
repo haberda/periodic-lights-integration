@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.3
+
+### Changed
+
+- Attributes that change with almost every update are no longer saved to the recorder.
+  Each state of the desired brightness and color temperature sensors, the per-light
+  adaptation sensors, and the **Enabled** switch used to store a new set of attributes,
+  which made these entities some of the largest writers to the database. The attributes
+  still appear on the live state, in the UI, and in templates:
+  - Desired-value sensors: `phase`, `shaped_pct`, `sunrise`, `sunset`, `midday`,
+    `night_midpoint`.
+  - Adaptation sensors: `target_brightness_pct`, `target_color_temp_kelvin`,
+    `last_command_sent`.
+  - Enabled switch: `controlled_lights`, `controlled_light_names`.
+
+  History recorded before this release keeps these attributes until it is purged.
+
 ## 0.5.2
 
 ### Fixed

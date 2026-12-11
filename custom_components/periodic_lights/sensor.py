@@ -102,6 +102,11 @@ class _BasePeriodicSensor(PeriodicLightsEntity, SensorEntity):
 
     _attr_has_entity_name = True
     _attr_should_poll = False  # we drive updates with async_track_time_interval
+    # These change on every update or every day. They stay on the live state but
+    # would otherwise give the recorder a new attributes row for almost every state.
+    _unrecorded_attributes = frozenset(
+        {"phase", "shaped_pct", "sunrise", "sunset", "midday", "night_midpoint"}
+    )
 
     def __init__(self, hass: HomeAssistant, entry_id: str, setup_name: str) -> None:
         self.hass = hass
@@ -348,6 +353,10 @@ class PeriodicLightsAdaptationSensor(PeriodicLightsLightEntity, SensorEntity):
     _attr_translation_key = "adaptation_status"
     _attr_options = ["adapting", "light_off", "manually_overridden", "integration_disabled", "controls_disabled", "light_unavailable", "controlled_by_group", "group_preview"]
     _attr_icon = "mdi:lightbulb-auto-outline"
+    # Targets follow the curve and the command time changes with every command.
+    _unrecorded_attributes = frozenset(
+        {"target_brightness_pct", "target_color_temp_kelvin", "last_command_sent"}
+    )
 
     def __init__(self, hass, entry_id, setup_name, light_id):
         self.hass = hass
