@@ -13,6 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTR_APPLYING_SETTINGS,
     ATTR_TURN_ON_PENDING,
     ATTR_FAILED_LIGHTS,
     ATTR_OVERRIDDEN_LIGHTS,
@@ -243,6 +244,9 @@ async def async_update_lights_for_entry(
     """Track in-flight updates so disabling or unloading can cancel them."""
     entry_data = get_entry_data(hass, entry_id)
     if entry_data is None:
+        return
+    if entry_data.get(ATTR_APPLYING_SETTINGS):
+        # Applying several settings ends with one forced update.
         return
     tasks = entry_data.setdefault(ATTR_UPDATE_TASKS, set())
     # A long split transition must finish before another periodic update starts.

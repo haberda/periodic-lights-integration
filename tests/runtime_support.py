@@ -108,7 +108,7 @@ def load_runtime():
            Optional=Mock(), All=Mock(), Any=Mock(), Coerce=Mock(), Range=Mock(), In=Mock())
     module('homeassistant.components.websocket_api', websocket_command=lambda schema: lambda fn: fn,
            async_register_command=Mock(), ActiveConnection=object, ERR_NOT_FOUND='not_found',
-           require_admin=lambda fn: fn, event_message=Mock())
+           require_admin=lambda fn: fn, async_response=lambda fn: fn, event_message=Mock())
     module('homeassistant.exceptions', HomeAssistantError=type('HomeAssistantError', (Exception,), {}))
     module('homeassistant.const', EVENT_HOMEASSISTANT_STARTED='started')
     module('homeassistant.helpers')
@@ -131,7 +131,7 @@ def load_runtime():
            parse_datetime=lambda value: datetime.fromisoformat(value))
     package = module('review_periodic_lights', __path__=[str(ROOT)])
     with patch.dict(sys.modules, modules):
-        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'websocket', 'panel', 'temperature_entities', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
+        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'temperature_entities', 'settings_apply', 'websocket', 'panel', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
             spec = importlib.util.spec_from_file_location(f'{package.__name__}.{name}', ROOT / f'{name}.py')
             loaded = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = loaded

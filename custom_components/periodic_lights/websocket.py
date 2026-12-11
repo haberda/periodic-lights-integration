@@ -9,6 +9,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
@@ -38,6 +39,7 @@ from .live_preview import (
     async_stop_live_preview,
     async_update_live_preview,
 )
+from .settings_apply import async_apply_settings
 from .simulation import public_settings, simulate_day, simulation_settings
 from .solar_curve import solar_cycle_for_date
 from .temperature_curve import KEYS as TEMPERATURE_KEYS
@@ -86,6 +88,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_simulate)
     websocket_api.async_register_command(hass, ws_live_preview)
     websocket_api.async_register_command(hass, ws_live_preview_update)
+    websocket_api.async_register_command(hass, ws_apply)
 
 
 def _loaded_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -237,3 +240,35 @@ def ws_live_preview_update(
         )
         return
     connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/apply",
+        vol.Required("entry_id"): str,
+        vol.Required("settings"): SETTINGS_SCHEMA,
+    }
+)
+@websocket_api.async_response
+async def ws_apply(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save settings to a setup through its control entities.
+
+    Boost and bedtime in the settings are ignored: they are states, not settings.
+    The result lists the settings that `changed` and those `skipped` because their
+    entity is missing or disabled. Settings already equal to the setup's are left out.
+    """
+    entry_id = msg["entry_id"]
+    if _loaded_entry_data(hass, entry_id) is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"No loaded {DOMAIN} entry {entry_id}"
+        )
+        return
+    try:
+        result = await async_apply_settings(hass, entry_id, msg["settings"], connection.context(msg))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "apply_failed", str(err))
+        return
+    connection.send_result(msg["id"], result)

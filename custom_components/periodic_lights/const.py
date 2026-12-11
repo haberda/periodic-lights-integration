@@ -78,6 +78,9 @@ ATTR_LIVE_PREVIEW_RESTORE = "pl_live_preview_restore"    # cancels the pending r
 LIVE_PREVIEW_MAX_TRANSITION = 1.0   # seconds; keeps lights close to the panel
 LIVE_PREVIEW_SETTLE = 1.0           # seconds after a transition before the next command
 
+# Set while the panel's settings are being applied; light updates wait for the last one.
+ATTR_APPLYING_SETTINGS = "pl_applying_settings"
+
 DEFAULT_MIN_BRIGHTNESS = 1
 DEFAULT_MAX_BRIGHTNESS = 100
 DEFAULT_MIN_KELVIN = 2500

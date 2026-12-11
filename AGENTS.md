@@ -32,8 +32,10 @@ All integration code lives in `custom_components/periodic_lights/`:
   using `light_targets` so it matches what live control sends.
 - `live_preview.py`: live preview sessions, which make a setup's lights follow the
   panel's settings, with spaced commands and a restore when the preview ends.
-- `websocket.py`: the `periodic_lights/setups`, `periodic_lights/simulate`, and live
-  preview commands, registered in `async_setup`.
+- `settings_apply.py`: saving panel settings to a setup through its control entities,
+  with light updates held until the last one.
+- `websocket.py`: the `periodic_lights/setups`, `periodic_lights/simulate`, live
+  preview, and `periodic_lights/apply` commands, registered in `async_setup`.
 - `panel.py`, `panel/periodic-lights-panel.js`: the admin sidebar panel. The panel
   draws only what the WebSocket commands return; keep curve math out of it.
 - `switch.py`, `number.py`, `select.py`, `time.py`, `button.py`: user controls.
