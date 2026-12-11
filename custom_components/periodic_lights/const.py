@@ -37,7 +37,6 @@ ATTR_LIGHT_SETTINGS = "light_settings"
 ATTR_LAST_LIGHT_UPDATE = "last_light_update"
 ATTR_TRANSITION_ON_TURN_ON = "transition_on_turn_on"
 ATTR_LIGHT_ON_LISTENER = "light_on_listener"  # Listener unsubscribe function
-ATTR_RESUBSCRIBE_FN = "resubscribe_fn"  # Function to re-enable listener after our updates
 
 # Runtime-only state for manual override tracking and command deduplication
 ATTR_OVERRIDDEN_LIGHTS = "overridden_lights"  # set[str]
@@ -86,7 +85,6 @@ DEFAULT_BOOST_SHAPING_PARAM = 0.3   # Gamma < 1 lifts the evening while keeping 
 DEFAULT_BOOST_DURATION = 120        # minutes
 DEFAULT_DEBOUNCE_DELAY = 0.3        # seconds - small delay to prevent CPU thrashing on rapid state changes
 
-# Add "button"
 PLATFORMS = ["switch", "sensor", "number", "select", "time", "button", "image"]
 
 MANUFACTURER = "Periodic Lights"
