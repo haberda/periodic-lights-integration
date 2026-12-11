@@ -54,6 +54,9 @@ to suit your routine. Adjust the shaping parameter to tune the curve.
 
 See [shaping functions and examples](docs.md#shaping-functions) for the differences.
 
+To try shapes, ranges, boost, and bedtime for your location before installing, open
+the [online simulator](https://haberda.github.io/periodic-lights-integration/simulator/).
+
 For detailed controls, diagnostics, and update behavior, see the
 [full documentation](docs.md).
 

@@ -112,6 +112,10 @@ These start disabled but can be enabled via Entity Registry.
 
 Below are the shaping functions available to the user. The shape parameter can be changed by the number input in the setup’s controls.
 
+The [online simulator](https://haberda.github.io/periodic-lights-integration/simulator/)
+draws the daily curve for any location and date with your own settings. Its **Copy
+link to these settings** button gives a link that reopens the same curve.
+
 <img src='assets/images/curves_param_2.png' width=800>
 
 ### Gamma Sine (default)
@@ -330,6 +334,12 @@ Home Assistant release that breaks the manifest shows up without a code change.
 The minimum Home Assistant version in `hacs.json` (2026.8.0) is the first release
 whose package constraints include Pillow 12.3.0, the oldest Pillow the preview has
 been tested with.
+
+### Simulator
+
+`simulator/index.html` is a standalone page with no dependencies. GitHub Pages serves it
+from the `main` branch. It reimplements the curve math and solar timing in JavaScript,
+so mirror changes to `curve_math.py`, `solar_curve.py`, or `curve_model.py` there.
 
 ### Dependency compatibility
 
