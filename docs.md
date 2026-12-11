@@ -249,6 +249,11 @@ and off take precedence, followed by master disable, controls disable, and manua
 The more-info attributes include rounded per-light targets, enabled controls, and the last
 command-sent timestamp. A sent command is not confirmation that a bulb applied it.
 Targets describe the configured output even while a light is off or overridden.
+
+Attributes that change with almost every update are shown on the live state but are
+not saved to history. These are the targets and last-command time here, the curve
+phase and solar times on the desired brightness and color temperature sensors, and
+the controlled lights on the **Enabled** switch.
 No per-light resume button or pause controls are added.
 
 ## Separate temperature curve
