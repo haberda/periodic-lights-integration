@@ -217,8 +217,6 @@ class PeriodicLightsMasterSwitch(_BasePeriodicSwitch):
         self.async_write_ha_state()
 
 
-# --- The other switches are unchanged except we keep refresh sends; leaving your implementation as-is ---
-
 class PeriodicLightsBrightnessSwitch(_BasePeriodicSwitch):
     def __init__(self, hass: HomeAssistant, entry_id: str, setup_name: str) -> None:
         super().__init__(hass, entry_id, setup_name)

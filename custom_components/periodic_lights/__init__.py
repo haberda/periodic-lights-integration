@@ -47,7 +47,7 @@ from .const import (
     DEFAULT_DEBOUNCE_DELAY,
     DEFAULT_SHAPING_PARAM,
     DEFAULT_SHAPING_FUNCTION,
-    SIGNAL_REFRESH_ENTITIES,  # <-- IMPORTANT: use the same signal as switch/button
+    SIGNAL_REFRESH_ENTITIES,
     ATTR_LIGHT_ON_LISTENER,
     ATTR_OVERRIDDEN_LIGHTS,
     ATTR_TURN_ON_PENDING,
@@ -232,7 +232,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     setup_name = entry.data.get("name", entry.title)
 
     def _notify_entry_state_changed() -> None:
-        # IMPORTANT: match what switch.py listens for
+        # Switches, sensors, and the preview listen for this signal.
         async_dispatcher_send(hass, f"{SIGNAL_REFRESH_ENTITIES}_{entry.entry_id}")
 
     selection_rules = SelectionRules.from_entry(entry)
@@ -435,7 +435,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if entity_id in controlled:
                 controlled.discard(entity_id)
                 _notify_entry_state_changed()
-            
+
             return
 
         # Light turned on - take control
@@ -622,6 +622,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if unsub is not None:
             unsub()
             entry_state[ATTR_LIGHT_ON_LISTENER] = None
-        
+
     # Home Assistant clears entry.runtime_data once the unload succeeds.
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

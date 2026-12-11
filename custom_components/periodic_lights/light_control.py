@@ -306,7 +306,7 @@ async def _async_update_lights_for_entry(
     # Collect all light data first
     lights_to_turn_off: list[tuple[str, float]] = []  # (light_id, transition)
     lights_to_update: list[tuple[str, int | None, int | None]] = []  # (light_id, bri, kelvin)
-    
+
     for light_id in lights:
         if light_adaptation_status(hass, entry_data, light_id) != "adapting":
             continue
@@ -395,7 +395,7 @@ async def _async_update_lights_for_entry(
     turn_off_by_transition: dict[float, list[str]] = {}
     for light_id, trans in lights_to_turn_off:
         turn_off_by_transition.setdefault(trans, []).append(light_id)
-    
+
     for trans, entity_ids in turn_off_by_transition.items():
         data: dict[str, Any] = {}
         if trans > 0:
