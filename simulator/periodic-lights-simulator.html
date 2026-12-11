@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Periodic Lights simulator</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1c2330; --muted: #5f6b7d; --line: #e2e6ec;
+  --grid: #edf0f4; --night: rgba(40, 60, 110, .07); --accent: #2f6fde; --kelvin: #d4882a;
+  --boost: #b4469a; --input: #f2f4f7; --warn-bg: #fff6e0; --warn: #7a5600;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b; --panel: #1b2029; --text: #e7ebf1; --muted: #98a3b4; --line: #2c3441;
+    --grid: #232a35; --night: rgba(120, 150, 230, .07); --accent: #6d9cff; --kelvin: #f0ab4f;
+    --boost: #e07acb; --input: #242b36; --warn-bg: #3a3017; --warn: #f3d48a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 24px 4px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+header p { margin: 0; color: var(--muted); max-width: 80ch; }
+main { display: grid; grid-template-columns: 330px 1fr; gap: 18px; padding: 16px 24px 32px;
+  max-width: 1400px; margin: 0 auto; align-items: start; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+aside { display: flex; flex-direction: column; gap: 12px; }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); margin-bottom: 8px; padding: 0; }
+.row { display: grid; grid-template-columns: 118px 1fr 58px; align-items: center; gap: 8px; margin: 6px 0; }
+.row.two { grid-template-columns: 118px 1fr; }
+.row label { color: var(--muted); font-size: 13px; }
+.row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+select, input[type=number], input[type=time], input[type=date], input[type=text] {
+  width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 7px; font: inherit; font-size: 13px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; cursor: pointer; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.sub { border-left: 2px solid var(--line); padding-left: 10px; margin-left: 4px; }
+.sub[hidden] { display: none; }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button { font: inherit; font-size: 13px; background: var(--input); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+section.right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.chart-wrap { position: relative; }
+svg { display: block; width: 100%; height: auto; user-select: none; }
+svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+.legend span::before { content: ""; display: inline-block; width: 18px; height: 3px; border-radius: 2px;
+  vertical-align: middle; margin-right: 6px; background: var(--c); }
+.legend span.dash::before { background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); }
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+.lamp { width: 92px; height: 92px; border-radius: 50%; border: 1px solid var(--line);
+  box-shadow: 0 0 40px 6px var(--glow, transparent); transition: background .15s, box-shadow .15s; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px 18px; }
+.stat b { display: block; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat small { color: var(--muted); font-size: 12px; }
+.timeline { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 12px; }
+.suntimes { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.suntimes b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.warn { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 6px 10px; font-size: 13px; margin-top: 8px; }
+.warn[hidden] { display: none; }
+.cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; }
+@media (max-width: 1100px) { .cols { grid-template-columns: 1fr; } }
+h2 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
+.notes { color: var(--muted); font-size: 13px; margin: 0; padding-left: 18px; }
+.notes li { margin: 3px 0; }
+code { font-size: 12px; background: var(--input); padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Periodic Lights simulator</h1>
+  <p>Try the curve settings of the Periodic Lights integration and see the brightness and color
+  temperature it sends over a day. It uses the integration's own math: the curve's low point is
+  the night midpoint between sunset and the next sunrise, and its high point is solar midday.</p>
+</header>
+
+<main>
+<aside>
+  <div class="panel">
+    <fieldset>
+      <legend>Place and date</legend>
+      <div class="row two"><label for="city">Location</label><select id="city"></select></div>
+      <div id="customLoc" class="sub" hidden>
+        <div class="grid2">
+          <div><label class="hint" for="lat">Latitude</label><input type="number" id="lat" step="0.01" min="-90" max="90"></div>
+          <div><label class="hint" for="lon">Longitude</label><input type="number" id="lon" step="0.01" min="-180" max="180"></div>
+        </div>
+        <div class="row two"><label for="tz">Time zone</label><select id="tz"></select></div>
+        <button id="geo" type="button">Use my location</button>
+      </div>
+      <div class="row two"><label for="date">Date</label><input type="date" id="date"></div>
+      <div class="row"><label for="doy">Day of year</label><input type="range" id="doy" min="1" max="365" step="1"><output id="doyOut"></output></div>
+      <div class="warn" id="polar" hidden></div>
+    </fieldset>
+  </div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>Ranges</legend>
+      <div class="row"><label for="minB">Min brightness</label><input type="range" id="minB" min="0" max="100" step="1"><output id="minBOut"></output></div>
+      <div class="row"><label for="maxB">Max brightness</label><input type="range" id="maxB" min="0" max="100" step="1"><output id="maxBOut"></output></div>
+      <div class="row"><label for="minK">Min color temp</label><input type="range" id="minK" min="1500" max="6500" step="50"><output id="minKOut"></output></div>
+      <div class="row"><label for="maxK">Max color temp</label><input type="range" id="maxK" min="1500" max="6500" step="50"><output id="maxKOut"></output></div>
+    </fieldset>
+  </div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>Curve</legend>
+      <div class="row two"><label for="fn">Shaping function</label><select id="fn" class="fnsel"></select></div>
+      <div class="row"><label for="param">Shaping parameter</label><input type="range" id="param" min="0.1" max="5" step="0.1"><output id="paramOut"></output></div>
+      <label class="check"><input type="checkbox" id="fixed"> Fixed minimum time</label>
+      <div class="sub" id="fixedBox" hidden>
+        <div class="row two"><label for="fixedT">Minimum at</label><input type="time" id="fixedT"></div>
+        <p class="hint">The curve's low point is at this clock time instead of the night midpoint.</p>
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>Color temperature curve</legend>
+      <label class="check"><input type="checkbox" id="sep"> Separate temperature curve</label>
+      <p class="hint" id="sepHint">Off: color temperature follows the brightness curve's shape and timing.</p>
+      <div class="sub" id="sepBox" hidden>
+        <div class="row two"><label for="tFn">Shaping function</label><select id="tFn" class="fnsel"></select></div>
+        <div class="row"><label for="tParam">Shaping parameter</label><input type="range" id="tParam" min="0.1" max="5" step="0.1"><output id="tParamOut"></output></div>
+        <label class="check"><input type="checkbox" id="tFixed"> Fixed minimum time</label>
+        <div class="row two" id="tFixedBox" hidden><label for="tFixedT">Minimum at</label><input type="time" id="tFixedT"></div>
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>Boost</legend>
+      <label class="check"><input type="checkbox" id="boost"> Boost</label>
+      <div class="sub" id="boostBox" hidden>
+        <div class="row two"><label for="bFn">Shaping function</label><select id="bFn" class="fnsel"></select></div>
+        <div class="row"><label for="bParam">Shaping parameter</label><input type="range" id="bParam" min="0.1" max="5" step="0.1"><output id="bParamOut"></output></div>
+        <div class="row two"><label for="bStart">Starts at</label><input type="time" id="bStart"></div>
+        <div class="row"><label for="bDur">Duration</label><input type="range" id="bDur" min="0" max="1440" step="5"><output id="bDurOut"></output></div>
+        <p class="hint">Boost swaps only the shape. A linked temperature curve follows it; a separate one keeps its own shape. Duration 0 means until it's turned off.</p>
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="panel">
+    <fieldset>
+      <legend>Bedtime</legend>
+      <label class="check"><input type="checkbox" id="bed"> Bedtime switch on</label>
+      <div class="sub" id="bedBox" hidden>
+        <div class="grid2">
+          <div><label class="hint" for="bedOn">On at</label><input type="time" id="bedOn"></div>
+          <div><label class="hint" for="bedOff">Off at</label><input type="time" id="bedOff"></div>
+        </div>
+        <p class="hint">While on, lights get the minimum brightness and color temperature.</p>
+      </div>
+    </fieldset>
+    <div style="display:flex; gap:8px; margin-top:12px">
+      <button type="button" id="reset">Reset to defaults</button>
+      <button type="button" id="share">Copy link to these settings</button>
+    </div>
+  </div>
+</aside>
+
+<section class="right">
+  <div class="panel">
+    <div class="legend">
+      <span style="--c: var(--accent)">Brightness (left axis)</span>
+      <span style="--c: var(--kelvin)">Color temperature (right axis)</span>
+      <span class="dash" id="lgBase" style="--c: var(--muted)" hidden>Without boost</span>
+      <span style="--c: var(--boost)" id="lgBoost" hidden>Boost window</span>
+    </div>
+    <div class="chart-wrap"><svg id="chart" viewBox="0 0 900 380" role="img" aria-label="Brightness and color temperature over the day"></svg></div>
+    <div class="timeline">
+      <button type="button" id="play" aria-label="Play">▶</button>
+      <input type="range" id="t" min="0" max="1439" step="1" aria-label="Time of day">
+      <button type="button" id="now">Now</button>
+    </div>
+  </div>
+
+  <div class="panel readout">
+    <div class="lamp" id="lamp" title="Approximate light color at this time"></div>
+    <div>
+      <div class="stats">
+        <div class="stat"><small>Time</small><b id="rTime"></b></div>
+        <div class="stat"><small>Brightness sent</small><b id="rB"></b></div>
+        <div class="stat"><small>Color temp sent</small><b id="rK"></b></div>
+        <div class="stat"><small>Phase</small><b id="rPhase"></b></div>
+        <div class="stat"><small>Shaped</small><b id="rShaped"></b></div>
+      </div>
+      <div class="suntimes" style="margin-top:10px" id="suntimes"></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <h2>Shaping functions at parameter <span id="shapeParam"></span></h2>
+      <svg id="shapes" viewBox="0 0 440 230" role="img" aria-label="The four shaping functions"></svg>
+    </div>
+    <div class="panel">
+      <h2>How it works</h2>
+      <ul class="notes">
+        <li><b>Phase</b> runs 0→1 over 24 hours: 0 at the night midpoint (or the fixed minimum time), 0.5 twelve hours later.</li>
+        <li><b>Gamma sine:</b> sin(π·phase)<sup>p</sup>. p&nbsp;&lt;&nbsp;1 widens the bright part of the day; p&nbsp;&gt;&nbsp;1 narrows it.</li>
+        <li><b>Time-warped sine:</b> sin(π·phase<sup>p</sup>). p moves the peak later (p&nbsp;&gt;&nbsp;1) or earlier (p&nbsp;&lt;&nbsp;1).</li>
+        <li><b>Triangular:</b> linear up to the peak and back down; the parameter is ignored.</li>
+        <li><b>Eased triangular:</b> smoothstep of the triangle, then raised to p.</li>
+        <li>The shaped value maps linearly onto each min–max range. Brightness is rounded to a whole percent and color temperature to a whole kelvin before it's sent.</li>
+        <li>Lights get these values every update interval (5 min by default) and on turn-on, so the real light changes in small steps.</li>
+        <li>Sun times come from the NOAA formula for the chosen place; Home Assistant's <code>sun.sun</code> may differ by a few minutes, because it uses your home's exact coordinates.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+// ---------- The integration's math (curve_math.py, curve_model.py) ----------
+const FNS = [
+  ["gamma_sine", "Gamma sine"],
+  ["time_warped_sine", "Time-warped sine"],
+  ["triangular", "Triangular (linear)"],
+  ["eased_triangular", "Eased triangular"],
+];
+const clamp01 = x => x <= 0 ? 0 : x >= 1 ? 1 : x;
+function applyShaping(phase, fn, shaping) {
+  const t = clamp01(phase), g = Math.max(+shaping, 0.01);
+  if (fn === "gamma_sine") return clamp01(Math.pow(clamp01(Math.sin(Math.PI * t)), g));
+  if (fn === "time_warped_sine") return clamp01(Math.sin(Math.PI * Math.pow(t, g)));
+  const tri = clamp01(1 - Math.abs(2 * t - 1));
+  if (fn === "triangular") return tri;
+  if (fn === "eased_triangular") {
+    let e = tri * tri * (3 - 2 * tri);
+    if (Math.abs(g - 1) > 1e-6) e = clamp01(Math.pow(e, g));
+    return e;
+  }
+  return clamp01(Math.sin(Math.PI * t));
+}
+const mapRange = (p, lo, hi) => lo + (hi - lo) * clamp01(p);
+// Python's round(): halves go to the even neighbour.
+function pyRound(x) {
+  const f = Math.floor(x), d = x - f;
+  if (Math.abs(d - 0.5) < 1e-9) return f % 2 === 0 ? f : f + 1;
+  return Math.round(x);
+}
+const mod1 = x => ((x % 1) + 1) % 1;
+
+// ---------- Sun times (NOAA approximation) ----------
+function sunTimesUTC(y, m, d, lat, lon) {
+  const start = Date.UTC(y, 0, 1), n = Math.round((Date.UTC(y, m - 1, d) - start) / 864e5) + 1;
+  const days = ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 366 : 365;
+  const g = 2 * Math.PI / days * (n - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const r = Math.PI / 180, la = lat * r;
+  const cosH = Math.cos(90.833 * r) / (Math.cos(la) * Math.cos(decl)) - Math.tan(la) * Math.tan(decl);
+  const noon = 720 - 4 * lon - eq;
+  if (cosH > 1) return { polar: "night", noon };
+  if (cosH < -1) return { polar: "day", noon };
+  const H = Math.acos(cosH) / r;
+  return { rise: noon - 4 * H, set: noon + 4 * H, noon };
+}
+// Minutes the zone is ahead of UTC at local noon on that date.
+function tzOffsetMin(tz, y, m, d) {
+  const at = new Date(Date.UTC(y, m - 1, d, 12));
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(at).map(x => [x.type, x.value]));
+  const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return Math.round((local - at.getTime()) / 60000);
+}
+
+// ---------- Places ----------
+const CITIES = [
+  ["Las Vegas, US", 36.17, -115.14, "America/Los_Angeles"],
+  ["New York, US", 40.71, -74.01, "America/New_York"],
+  ["Chicago, US", 41.88, -87.63, "America/Chicago"],
+  ["Seattle, US", 47.61, -122.33, "America/Los_Angeles"],
+  ["Miami, US", 25.76, -80.19, "America/New_York"],
+  ["Anchorage, US", 61.22, -149.90, "America/Anchorage"],
+  ["London, UK", 51.51, -0.13, "Europe/London"],
+  ["Amsterdam, NL", 52.37, 4.90, "Europe/Amsterdam"],
+  ["Berlin, DE", 52.52, 13.40, "Europe/Berlin"],
+  ["Oslo, NO", 59.91, 10.75, "Europe/Oslo"],
+  ["Tromsø, NO", 69.65, 18.96, "Europe/Oslo"],
+  ["Madrid, ES", 40.42, -3.70, "Europe/Madrid"],
+  ["Singapore", 1.35, 103.82, "Asia/Singapore"],
+  ["Tokyo, JP", 35.68, 139.69, "Asia/Tokyo"],
+  ["Sydney, AU", -33.87, 151.21, "Australia/Sydney"],
+  ["Custom…", null, null, null],
+];
+
+// ---------- State ----------
+const todayISO = (() => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+const browserTZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const DEFAULTS = {
+  city: 0, lat: 36.17, lon: -115.14, tz: "America/Los_Angeles", date: todayISO,
+  minB: 1, maxB: 100, minK: 2500, maxK: 5000,
+  fn: "gamma_sine", param: 1.0, fixed: false, fixedT: "00:00",
+  sep: false, tFn: "gamma_sine", tParam: 1.0, tFixed: false, tFixedT: "00:00",
+  boost: false, bFn: "gamma_sine", bParam: 0.3, bStart: "18:00", bDur: 120,
+  bed: false, bedOn: "22:00", bedOff: "06:00",
+  t: null,
+};
+let S = { ...DEFAULTS };
+const $ = id => document.getElementById(id);
+const toMin = s => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const fmt = min => { min = ((Math.round(min) % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); };
+const inWindow = (t, a, b) => a <= b ? (t >= a && t < b) : (t >= a || t < b);
+
+function loadHash() {
+  if (!location.hash.length) return;
+  try {
+    const o = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    for (const k in o) if (k in DEFAULTS) S[k] = o[k];
+  } catch (e) { /* ignore a bad link */ }
+}
+function saveHash() {
+  const diff = {};
+  for (const k in S) if (k !== "t" && S[k] !== DEFAULTS[k]) diff[k] = S[k];
+  history.replaceState(null, "", Object.keys(diff).length ? "#" + encodeURIComponent(JSON.stringify(diff)) : location.pathname + location.search);
+}
+
+// ---------- Model for the chosen day ----------
+function solarDay() {
+  const [y, m, d] = S.date.split("-").map(Number);
+  const s = sunTimesUTC(y, m, d, +S.lat, +S.lon);
+  let off = 0;
+  try { off = tzOffsetMin(S.tz, y, m, d); } catch (e) { off = 0; }
+  if (s.polar) {
+    return { polar: s.polar, rise: 360, set: 1080, mid: 720, night: 0 };
+  }
+  const rise = s.rise + off, set = s.set + off;
+  const mid = (rise + set) / 2;
+  const night = set + ((rise + 1440) - set) / 2;   // sunset + (next sunrise - sunset) / 2
+  return { rise, set, mid, night };
+}
+function shapedAt(t, sun, fn, param, fixed, fixedT) {
+  const minimum = fixed ? toMin(fixedT) : sun.night;
+  const phase = mod1((t - minimum) / 1440);
+  return { phase, shaped: applyShaping(phase, fn, param) };
+}
+function boostOn(t) {
+  if (!S.boost) return false;
+  const a = toMin(S.bStart);
+  if (+S.bDur === 0) return t >= a;               // until turned off: rest of the day
+  const b = a + +S.bDur;
+  return b <= 1440 ? (t >= a && t < b) : (t >= a || t < b - 1440);
+}
+function evaluate(t, sun, { ignoreBoost = false } = {}) {
+  const boosted = !ignoreBoost && boostOn(t);
+  const fn = boosted ? S.bFn : S.fn, param = boosted ? +S.bParam : +S.param;
+  const b = shapedAt(t, sun, fn, param, S.fixed, S.fixedT);
+  // Temperature: linked = same (possibly boosted) shape and timing; separate = its own.
+  const k = S.sep ? shapedAt(t, sun, S.tFn, +S.tParam, S.tFixed, S.tFixedT) : b;
+  const bed = S.bed && inWindow(t, toMin(S.bedOn), toMin(S.bedOff));
+  const pb = bed ? 0 : b.shaped, pk = bed ? 0 : k.shaped;
+  const brightness = Math.max(0, Math.min(100, mapRange(pb, +S.minB, +S.maxB)));
+  const kelvin = mapRange(pk, +S.minK, +S.maxK);
+  return { phase: b.phase, shaped: b.shaped, brightness, kelvin, sentB: pyRound(brightness), sentK: kelvin > 0 ? pyRound(kelvin) : null, boosted, bed };
+}
+
+// Kelvin to sRGB (Tanner Helland's fit).
+function kelvinRGB(k) {
+  const t = k / 100; let r, g, b;
+  if (t <= 66) { r = 255; g = 99.4708025861 * Math.log(t) - 161.1195681661; }
+  else { r = 329.698727446 * Math.pow(t - 60, -0.1332047592); g = 288.1221695283 * Math.pow(t - 60, -0.0755148492); }
+  if (t >= 66) b = 255; else if (t <= 19) b = 0; else b = 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  const c = v => Math.max(0, Math.min(255, Math.round(v)));
+  return [c(r), c(g), c(b)];
+}
+const rgbStr = (rgb, a = 1) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+
+// ---------- Chart ----------
+const W = 900, H = 380, PAD = { l: 46, r: 58, t: 26, b: 64 };
+const PW = W - PAD.l - PAD.r, PH = H - PAD.t - PAD.b;
+const X = t => PAD.l + (t / 1440) * PW;
+const YB = v => PAD.t + PH - (v / 100) * PH;
+const kRange = () => [1500, 6500];
+const YK = k => { const [a, b] = kRange(); return PAD.t + PH - ((k - a) / (b - a)) * PH; };
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+let SUN = null;
+function drawChart() {
+  const svg = $("chart"); svg.innerHTML = "";
+  const sun = SUN;
+  const cs = getComputedStyle(document.documentElement);
+  const col = n => cs.getPropertyValue(n).trim();
+
+  // Night shading
+  if (!sun.polar) {
+    const rise = ((sun.rise % 1440) + 1440) % 1440, set = ((sun.set % 1440) + 1440) % 1440;
+    const shade = (a, b) => el("rect", { x: X(a), y: PAD.t, width: Math.max(0, X(b) - X(a)), height: PH, fill: col("--night") }, svg);
+    if (rise < set) { shade(0, rise); shade(set, 1440); } else shade(set, rise);
+  }
+  // Boost and bedtime windows
+  if (S.boost) {
+    const a = toMin(S.bStart), d = +S.bDur === 0 ? 1440 - a : +S.bDur;
+    const seg = (x0, x1) => el("rect", { x: X(x0), y: PAD.t - 6, width: X(x1) - X(x0), height: 4, rx: 2, fill: col("--boost") }, svg);
+    if (a + d <= 1440) seg(a, a + d); else { seg(a, 1440); seg(0, a + d - 1440); }
+  }
+  if (S.bed) {
+    const a = toMin(S.bedOn), b = toMin(S.bedOff);
+    const seg = (x0, x1) => el("rect", { x: X(x0), y: PAD.t, width: X(x1) - X(x0), height: PH, fill: col("--grid"), opacity: .9 }, svg);
+    if (a <= b) seg(a, b); else { seg(a, 1440); seg(0, b); }
+  }
+  // Grid
+  for (let v = 0; v <= 100; v += 25) {
+    el("line", { x1: PAD.l, x2: PAD.l + PW, y1: YB(v), y2: YB(v), stroke: col("--grid") }, svg);
+    el("text", { x: PAD.l - 8, y: YB(v) + 4, "text-anchor": "end" }, svg, v + "%");
+  }
+  const [ka, kb] = kRange();
+  for (let k = ka; k <= kb; k += 1000) el("text", { x: PAD.l + PW + 8, y: YK(k) + 4 }, svg, k + " K");
+  for (let h = 0; h <= 24; h += 3) {
+    el("line", { x1: X(h * 60), x2: X(h * 60), y1: PAD.t, y2: PAD.t + PH, stroke: col("--grid") }, svg);
+    el("text", { x: X(h * 60), y: PAD.t + PH + 15, "text-anchor": "middle" }, svg, String(h).padStart(2, "0") + ":00");
+  }
+  // Light strip: color temperature at brightness
+  const stripY = PAD.t + PH + 24, stripH = 14, step = 5;
+  el("rect", { x: PAD.l, y: stripY, width: PW, height: stripH, fill: "#0d0f13", rx: 2 }, svg);
+  for (let t = 0; t < 1440; t += step) {
+    const e = evaluate(t + step / 2, sun);
+    el("rect", { x: X(t), y: stripY, width: X(t + step) - X(t) + .6, height: stripH, fill: rgbStr(kelvinRGB(e.kelvin), 0.08 + 0.92 * e.brightness / 100) }, svg);
+  }
+  el("rect", { x: PAD.l, y: stripY, width: PW, height: stripH, fill: "none", stroke: col("--line"), rx: 2 }, svg);
+  el("text", { x: PAD.l - 8, y: stripY + 11, "text-anchor": "end" }, svg, "light");
+
+  // Markers
+  const markers = [];
+  if (!sun.polar) {
+    markers.push([sun.rise, "sunrise"], [sun.set, "sunset"], [sun.mid, "midday"]);
+  }
+  const bMin = S.fixed ? toMin(S.fixedT) : sun.night;
+  markers.push([bMin, S.fixed ? "fixed min" : "night midpoint"]);
+  if (S.sep && S.tFixed) markers.push([toMin(S.tFixedT), "temp min"]);
+  const placed = [];
+  for (const [m, label] of markers) {
+    const mm = ((m % 1440) + 1440) % 1440, x = X(mm);
+    el("line", { x1: x, x2: x, y1: PAD.t, y2: PAD.t + PH, stroke: col("--muted"), "stroke-dasharray": "2 4", opacity: .7 }, svg);
+    let row = 0; while (placed.some(p => p.row === row && Math.abs(p.x - x) < 70)) row++;
+    placed.push({ x, row });
+    el("text", { x, y: PAD.t - 10 - row * 12, "text-anchor": "middle" }, svg, label + " " + fmt(mm));
+  }
+
+  // Curves
+  const path = (fy, opts = {}) => {
+    let d = "";
+    for (let t = 0; t <= 1440; t += 2) { const e = evaluate(t, sun, opts); d += (t ? "L" : "M") + X(t).toFixed(1) + "," + fy(e).toFixed(1); }
+    return d;
+  };
+  if (S.boost) {
+    el("path", { d: path(e => YB(e.brightness), { ignoreBoost: true }), fill: "none", stroke: col("--accent"), "stroke-width": 1.5, "stroke-dasharray": "5 4", opacity: .55 }, svg);
+    if (!S.sep) el("path", { d: path(e => YK(e.kelvin), { ignoreBoost: true }), fill: "none", stroke: col("--kelvin"), "stroke-width": 1.5, "stroke-dasharray": "5 4", opacity: .55 }, svg);
+  }
+  el("path", { d: path(e => YK(e.kelvin)), fill: "none", stroke: col("--kelvin"), "stroke-width": 2.5, "stroke-linejoin": "round" }, svg);
+  el("path", { d: path(e => YB(e.brightness)), fill: "none", stroke: col("--accent"), "stroke-width": 2.5, "stroke-linejoin": "round" }, svg);
+
+  // Now marker (when the date is today in the chosen zone)
+  const nowInfo = nowInZone();
+  if (nowInfo.date === S.date) {
+    const x = X(nowInfo.min);
+    el("line", { x1: x, x2: x, y1: PAD.t, y2: PAD.t + PH, stroke: col("--boost"), "stroke-width": 1, opacity: .6 }, svg);
+    el("text", { x: x + 4, y: PAD.t + PH - 4, fill: col("--boost") }, svg, "now");
+  }
+
+  // Cursor
+  const t = S.t, e = evaluate(t, sun), x = X(t);
+  el("line", { x1: x, x2: x, y1: PAD.t, y2: stripY + stripH, stroke: col("--text"), "stroke-width": 1, opacity: .5 }, svg);
+  el("circle", { cx: x, cy: YB(e.brightness), r: 5, fill: col("--accent"), stroke: col("--panel"), "stroke-width": 2 }, svg);
+  el("circle", { cx: x, cy: YK(e.kelvin), r: 5, fill: col("--kelvin"), stroke: col("--panel"), "stroke-width": 2 }, svg);
+
+  // Hit area for hover and drag
+  const hit = el("rect", { x: PAD.l, y: 0, width: PW, height: H, fill: "transparent", style: "cursor: crosshair" }, svg);
+  const move = ev => {
+    const r = svg.getBoundingClientRect();
+    const px = (ev.clientX - r.left) * (W / r.width);
+    S.t = Math.max(0, Math.min(1439, Math.round(((px - PAD.l) / PW) * 1440)));
+    $("t").value = S.t; renderCursor();
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+}
+
+function drawShapes() {
+  const svg = $("shapes"); svg.innerHTML = "";
+  const w = 440, h = 230, p = { l: 34, r: 10, t: 10, b: 28 }, pw = w - p.l - p.r, ph = h - p.t - p.b;
+  const cs = getComputedStyle(document.documentElement), col = n => cs.getPropertyValue(n).trim();
+  const palette = [col("--accent"), col("--kelvin"), col("--boost"), "#2e9e74"];
+  for (let v = 0; v <= 1; v += 0.25) {
+    el("line", { x1: p.l, x2: p.l + pw, y1: p.t + ph - v * ph, y2: p.t + ph - v * ph, stroke: col("--grid") }, svg);
+    el("text", { x: p.l - 6, y: p.t + ph - v * ph + 4, "text-anchor": "end" }, svg, v.toFixed(2).replace(/\.?0+$/, "") || "0");
+  }
+  for (let v = 0; v <= 1; v += 0.25) el("text", { x: p.l + v * pw, y: h - 8, "text-anchor": "middle" }, svg, String(v));
+  el("text", { x: p.l + pw, y: p.t + ph - 6, "text-anchor": "end" }, svg, "phase →");
+  FNS.forEach(([id, label], i) => {
+    let d = "";
+    for (let k = 0; k <= 200; k++) { const ph0 = k / 200; d += (k ? "L" : "M") + (p.l + ph0 * pw).toFixed(1) + "," + (p.t + ph - applyShaping(ph0, id, +S.param) * ph).toFixed(1); }
+    const sel = id === S.fn;
+    el("path", { d, fill: "none", stroke: palette[i], "stroke-width": sel ? 3 : 1.4, opacity: sel ? 1 : .6 }, svg);
+    el("text", { x: p.l + pw / 2, y: p.t + ph * 0.55 + i * 15, "text-anchor": "middle", fill: palette[i], "font-weight": sel ? 700 : 400 }, svg, label + (sel ? " (selected)" : ""));
+  });
+  $("shapeParam").textContent = (+S.param).toFixed(1);
+}
+
+function nowInZone() {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: S.tz, hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+  } catch (e) { const d = new Date(); return { date: todayISO, min: d.getHours() * 60 + d.getMinutes() }; }
+}
+
+function renderCursor() {
+  const e = evaluate(S.t, SUN);
+  $("rTime").textContent = fmt(S.t) + (e.boosted ? " · boost" : "") + (e.bed ? " · bedtime" : "");
+  $("rB").textContent = e.sentB + "%";
+  $("rK").textContent = e.sentK == null ? "—" : e.sentK + " K";
+  $("rPhase").textContent = e.phase.toFixed(4);
+  $("rShaped").textContent = (e.shaped * 100).toFixed(1) + "%";
+  const rgb = kelvinRGB(e.kelvin), f = 0.08 + 0.92 * e.brightness / 100;
+  $("lamp").style.background = `rgb(${rgb.map(v => Math.round(13 + (v - 13) * f)).join(",")})`;
+  $("lamp").style.setProperty("--glow", rgbStr(rgb, 0.55 * e.brightness / 100));
+  drawChart();
+}
+
+function render() {
+  SUN = solarDay();
+  if (S.t == null) { const n = nowInZone(); S.t = n.date === S.date ? n.min : 720; }
+  const st = $("suntimes");
+  st.innerHTML = SUN.polar ? "" :
+    `<span>Sunrise <b>${fmt(SUN.rise)}</b></span><span>Midday <b>${fmt(SUN.mid)}</b></span><span>Sunset <b>${fmt(SUN.set)}</b></span><span>Night midpoint <b>${fmt(SUN.night)}</b></span><span>Day length <b>${fmt(SUN.set - SUN.rise).replace(":", " h ")} min</b></span>`;
+  const w = $("polar");
+  w.hidden = !SUN.polar;
+  if (SUN.polar) w.textContent = `No ${SUN.polar === "night" ? "sunrise" : "sunset"} on this date (polar ${SUN.polar}). The simulator uses a 06:00–18:00 day, the integration's fallback when sun times are missing; the real integration follows sun.sun's next rising and setting.`;
+  drawShapes();
+  renderCursor();
+  saveHash();
+}
+
+// ---------- Wiring ----------
+function fillSelects() {
+  for (const s of document.querySelectorAll(".fnsel")) for (const [id, label] of FNS) s.add(new Option(label, id));
+  CITIES.forEach(([n], i) => $("city").add(new Option(n, i)));
+  let zones = [];
+  try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) { zones = [browserTZ, "UTC"]; }
+  if (!zones.includes(browserTZ)) zones.unshift(browserTZ);
+  for (const z of zones) $("tz").add(new Option(z, z));
+}
+const NUM = ["minB", "maxB", "minK", "maxK", "param", "tParam", "bParam", "bDur"];
+const TXT = ["fn", "tFn", "bFn", "fixedT", "tFixedT", "bStart", "bedOn", "bedOff", "date", "tz"];
+const BOOL = ["fixed", "sep", "tFixed", "boost", "bed"];
+function doyOf(iso) { const [y, m, d] = iso.split("-").map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5) + 1; }
+function syncInputs() {
+  for (const k of NUM) $(k).value = S[k];
+  for (const k of TXT) $(k).value = S[k];
+  for (const k of BOOL) $(k).checked = !!S[k];
+  $("city").value = S.city; $("lat").value = S.lat; $("lon").value = S.lon;
+  $("doy").value = doyOf(S.date);
+  syncLabels();
+}
+function syncLabels() {
+  $("minBOut").value = S.minB + "%"; $("maxBOut").value = S.maxB + "%";
+  $("minKOut").value = S.minK + " K"; $("maxKOut").value = S.maxK + " K";
+  $("paramOut").value = (+S.param).toFixed(1); $("tParamOut").value = (+S.tParam).toFixed(1); $("bParamOut").value = (+S.bParam).toFixed(1);
+  $("bDurOut").value = +S.bDur === 0 ? "until off" : (S.bDur >= 60 ? Math.floor(S.bDur / 60) + " h " + (S.bDur % 60 ? S.bDur % 60 + " m" : "") : S.bDur + " m");
+  $("doyOut").value = doyOf(S.date);
+  $("fixedBox").hidden = !S.fixed; $("sepBox").hidden = !S.sep; $("sepHint").hidden = S.sep;
+  $("tFixedBox").hidden = !S.tFixed; $("boostBox").hidden = !S.boost; $("bedBox").hidden = !S.bed;
+  $("customLoc").hidden = CITIES[S.city][1] !== null;
+  $("lgBase").hidden = !S.boost; $("lgBoost").hidden = !S.boost;
+}
+function onChange(ev) {
+  const id = ev.target.id;
+  if (NUM.includes(id)) S[id] = +ev.target.value;
+  else if (TXT.includes(id)) S[id] = ev.target.value;
+  else if (BOOL.includes(id)) S[id] = ev.target.checked;
+  else if (id === "lat" || id === "lon") S[id] = +ev.target.value;
+  else if (id === "city") {
+    S.city = +ev.target.value;
+    const c = CITIES[S.city];
+    if (c[1] !== null) { S.lat = c[1]; S.lon = c[2]; S.tz = c[3]; }
+    $("lat").value = S.lat; $("lon").value = S.lon; $("tz").value = S.tz;
+  } else if (id === "doy") {
+    const y = +S.date.slice(0, 4), d = new Date(Date.UTC(y, 0, +ev.target.value));
+    S.date = d.toISOString().slice(0, 10); $("date").value = S.date;
+  } else if (id === "t") { S.t = +ev.target.value; renderCursor(); return; }
+  // Keep min ≤ max the way the user expects when dragging.
+  if (id === "minB" && S.minB > S.maxB) { S.maxB = S.minB; $("maxB").value = S.maxB; }
+  if (id === "maxB" && S.maxB < S.minB) { S.minB = S.maxB; $("minB").value = S.minB; }
+  if (id === "minK" && S.minK > S.maxK) { S.maxK = S.minK; $("maxK").value = S.maxK; }
+  if (id === "maxK" && S.maxK < S.minK) { S.minK = S.maxK; $("minK").value = S.minK; }
+  syncLabels(); render();
+}
+
+fillSelects();
+loadHash();
+syncInputs();
+document.querySelectorAll("aside input, aside select, #t").forEach(e => e.addEventListener("input", onChange));
+$("reset").onclick = () => { S = { ...DEFAULTS, t: S.t }; syncInputs(); render(); };
+$("share").onclick = async () => {
+  saveHash();
+  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "Link copied"; }
+  catch (e) { $("share").textContent = "Copy the address bar"; }
+  setTimeout(() => $("share").textContent = "Copy link to these settings", 1800);
+};
+$("geo").onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
+  S.lat = +pos.coords.latitude.toFixed(2); S.lon = +pos.coords.longitude.toFixed(2); S.tz = browserTZ;
+  syncInputs(); render();
+});
+$("now").onclick = () => { const n = nowInZone(); S.date = n.date; S.t = n.min; syncInputs(); $("t").value = S.t; render(); };
+let timer = null;
+$("play").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; $("play").textContent = "▶"; return; }
+  $("play").textContent = "❚❚";
+  timer = setInterval(() => { S.t = (S.t + 5) % 1440; $("t").value = S.t; renderCursor(); }, 40);
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+addEventListener("hashchange", () => { S = { ...DEFAULTS, t: S.t }; loadHash(); syncInputs(); render(); });
+render();
+$("t").value = S.t;
+</script>
+</body>
+</html>
