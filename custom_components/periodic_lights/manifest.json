@@ -18,5 +18,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/haberda/periodic-lights-integration/issues",
   "requirements": [],
-  "version": "0.5.3"
+  "version": "0.6.0"
 }
