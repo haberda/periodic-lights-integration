@@ -102,10 +102,12 @@ def load_runtime():
     class ConfigFlow:
         def __init_subclass__(cls, **kwargs):
             pass
-    module('homeassistant.config_entries', ConfigEntry=object, ConfigFlow=ConfigFlow, OptionsFlow=object)
+    module('homeassistant.config_entries', ConfigEntry=object, ConfigFlow=ConfigFlow, OptionsFlow=object, SOURCE_USER='user')
+    module('homeassistant.data_entry_flow', FlowResultType=SimpleNamespace(FORM='form', CREATE_ENTRY='create_entry', ABORT='abort'))
     # Schemas are built at import; the live suite checks their behavior.
     module('voluptuous', Invalid=type('Invalid', (Exception,), {}), Schema=Mock(), Required=Mock(),
-           Optional=Mock(), All=Mock(), Any=Mock(), Coerce=Mock(), Range=Mock(), In=Mock())
+           Optional=Mock(), All=Mock(), Any=Mock(), Coerce=Mock(), Range=Mock(), In=Mock(),
+           Strip=Mock(), Length=Mock())
     module('homeassistant.components.websocket_api', websocket_command=lambda schema: lambda fn: fn,
            async_register_command=Mock(), ActiveConnection=object, ERR_NOT_FOUND='not_found',
            require_admin=lambda fn: fn, async_response=lambda fn: fn, event_message=Mock())

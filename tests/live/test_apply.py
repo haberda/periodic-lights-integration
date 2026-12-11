@@ -1,5 +1,6 @@
 """Saving panel settings to a setup over the WebSocket API, inside a real Home Assistant."""
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.periodic_lights.const import DOMAIN
@@ -84,3 +85,54 @@ async def test_requires_an_administrator_and_a_loaded_setup(hass, house, hass_ws
     assert (await apply(admin, "missing", {"max_brightness": 50}, 1))["error"]["code"] == "not_found"
     assert (await apply(admin, entry.entry_id, {"max_brightness": 500}, 2))["error"]["code"] == "invalid_format"
 
+
+
+async def create(client, name, lights, settings, msg_id=1):
+    await client.send_json({"id": msg_id, "type": f"{DOMAIN}/create", "name": name, "lights": lights, "settings": settings})
+    return await client.receive_json()
+
+
+async def test_creates_a_setup_with_the_panel_settings(hass, house, hass_ws_client, hass_admin_user):
+    assert await async_setup_component(hass, DOMAIN, {})
+    calls = async_mock_service(hass, "light", "turn_on")
+    client = await hass_ws_client(hass)
+
+    msg = await create(client, "Reading Nook", ["light.living_ceiling", "light.kitchen_fan_light"], {
+        "min_brightness": 15, "max_brightness": 65, "min_kelvin": 2200, "max_kelvin": 4800,
+        "shaping_function": "eased_triangular", "boost_shaping_param": 0.5,
+    })
+    assert msg["success"], msg
+    await hass.async_block_till_done()
+    [entry] = hass.config_entries.async_entries(DOMAIN)
+    assert msg["result"]["entry_id"] == entry.entry_id
+    assert set(msg["result"]["changed"]) == {"shaping_function", "boost_shaping_param"}
+    assert entry.title == "Reading Nook"
+    # The config flow's own filtering applies: the on/off-only light is left out.
+    assert entry.data["lights"] == ["light.living_ceiling"]
+    assert (entry.data["min_brightness"], entry.data["max_kelvin"]) == (15, 4800)
+    data = entry.runtime_data
+    assert data["shaping_function"] == "eased_triangular" and data["boost_shaping_param"] == 0.5
+    state = hass.states.get("select.reading_nook_shaping_function")
+    assert state.state == "Eased triangular" and state.context.user_id == hass_admin_user.id
+    assert calls[-1].data["entity_id"] == ["light.living_ceiling"]
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_refusals_from_the_config_flow_are_reported(hass, house, hass_ws_client, hass_read_only_access_token):
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    msg = await create(client, "Fan", ["light.kitchen_fan_light"], {})
+    assert msg["error"]["code"] == "no_lights"
+    msg = await create(client, "Backwards", ["light.living_lamp"], {"min_brightness": 90, "max_brightness": 10}, 2)
+    assert msg["error"]["code"] == "min_brightness_greater_than_max"
+    assert (await create(client, "Lamp", ["light.living_lamp"], {}, 3))["success"]
+    msg = await create(client, "Lamp", ["light.living_ceiling"], {}, 4)
+    assert msg["error"]["code"] == "already_configured"
+    assert msg["error"]["message"] == "A setup with this name already exists."
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+    assert not hass.config_entries.flow.async_progress()
+
+    reader = await hass_ws_client(hass, hass_read_only_access_token)
+    msg = await create(reader, "Nope", ["light.living_lamp"], {})
+    assert msg["error"]["code"] == "unauthorized"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1

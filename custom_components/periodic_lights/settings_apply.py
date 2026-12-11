@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from homeassistant import config_entries
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
@@ -24,11 +26,22 @@ from .const import (
     ATTR_SHAPING_FUNCTION,
     ATTR_SHAPING_PARAM,
     ATTR_USE_FIXED_MIN_TIME,
+    CONF_DEBOUNCE_DELAY,
+    CONF_LIGHTS,
     CONF_MAX_BRIGHTNESS,
     CONF_MAX_KELVIN,
     CONF_MIN_BRIGHTNESS,
     CONF_MIN_KELVIN,
+    CONF_NAME,
+    CONF_SELECTION_MODE,
+    CONF_TRANSITION,
+    CONF_UPDATE_INTERVAL,
+    CONF_USE_HIDDEN,
+    DEFAULT_DEBOUNCE_DELAY,
+    DEFAULT_TRANSITION,
+    DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    SELECTION_MODE_ANY,
 )
 from .light_control import async_update_lights_for_entry
 from .runtime import get_entry_data
@@ -128,3 +141,56 @@ async def async_apply_settings(
     if changed and get_entry_data(hass, entry_id) is data:
         await async_update_lights_for_entry(hass, entry_id, force=True)
     return {"changed": changed, "skipped": skipped}
+
+
+class SetupNotCreated(Exception):
+    """The config flow did not create the setup; the code is its error or abort reason."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+async def async_create_setup(
+    hass: HomeAssistant,
+    name: str,
+    lights: list[str],
+    settings: dict[str, Any],
+    context: Context | None,
+) -> tuple[str, dict[str, list[str]]]:
+    """Create a setup for these lights through the config flow, then apply the settings.
+
+    The flow does its usual checks: a unique name, lights that can be adapted, and
+    ranges in order. Returns the new entry ID and what apply changed and skipped.
+    """
+    flow = hass.config_entries.flow
+    flow_context: dict[str, Any] = {"source": config_entries.SOURCE_USER}
+    if context is not None and context.user_id:
+        flow_context["user_id"] = context.user_id
+    result = await flow.async_init(DOMAIN, context=flow_context)
+    if result["type"] is FlowResultType.FORM:
+        user_input: dict[str, Any] = {
+            CONF_NAME: name,
+            CONF_LIGHTS: lights,
+            CONF_SELECTION_MODE: SELECTION_MODE_ANY,
+            CONF_USE_HIDDEN: False,
+            CONF_UPDATE_INTERVAL: DEFAULT_UPDATE_INTERVAL,
+            CONF_TRANSITION: DEFAULT_TRANSITION,
+            CONF_DEBOUNCE_DELAY: DEFAULT_DEBOUNCE_DELAY,
+        }
+        # The ranges are part of the form; the rest of the settings are applied after.
+        full = simulation_settings(None, settings)
+        for key in (CONF_MIN_BRIGHTNESS, CONF_MAX_BRIGHTNESS, CONF_MIN_KELVIN, CONF_MAX_KELVIN):
+            user_input[key] = round(full[key])
+        result = await flow.async_configure(result["flow_id"], user_input)
+    if result["type"] is FlowResultType.FORM:
+        # The form came back with an error; end the flow rather than leave it open.
+        flow.async_abort(result["flow_id"])
+        raise SetupNotCreated((result.get("errors") or {}).get("base", "invalid_input"))
+    if result["type"] is not FlowResultType.CREATE_ENTRY:
+        raise SetupNotCreated(result.get("reason", "not_created"))
+    entry = result["result"]
+    if get_entry_data(hass, entry.entry_id) is None:
+        # Created, but its setup did not finish; the settings can be saved later.
+        return entry.entry_id, {"changed": [], "skipped": [k for k in APPLY_PLATFORMS if k in settings]}
+    return entry.entry_id, await async_apply_settings(hass, entry.entry_id, settings, context)

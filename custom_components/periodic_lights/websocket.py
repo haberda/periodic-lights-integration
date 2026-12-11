@@ -39,7 +39,7 @@ from .live_preview import (
     async_stop_live_preview,
     async_update_live_preview,
 )
-from .settings_apply import async_apply_settings
+from .settings_apply import SetupNotCreated, async_apply_settings, async_create_setup
 from .simulation import public_settings, simulate_day, simulation_settings
 from .solar_curve import solar_cycle_for_date
 from .temperature_curve import KEYS as TEMPERATURE_KEYS
@@ -89,6 +89,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_live_preview)
     websocket_api.async_register_command(hass, ws_live_preview_update)
     websocket_api.async_register_command(hass, ws_apply)
+    websocket_api.async_register_command(hass, ws_create)
 
 
 def _loaded_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -272,3 +273,44 @@ async def ws_apply(
         connection.send_error(msg["id"], "apply_failed", str(err))
         return
     connection.send_result(msg["id"], result)
+
+
+# Why the config flow did not create a setup, for the panel to show.
+CREATE_ERRORS = {
+    "no_lights": "None of these lights can be adapted. Lights that only switch on and off are skipped.",
+    "min_brightness_greater_than_max": "Minimum brightness cannot be greater than maximum brightness.",
+    "min_kelvin_greater_than_max": "Minimum color temperature cannot be greater than maximum color temperature.",
+    "already_configured": "A setup with this name already exists.",
+}
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/create",
+        vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1)),
+        vol.Required("lights"): vol.All([cv.entity_id], vol.Length(min=1)),
+        vol.Required("settings"): SETTINGS_SCHEMA,
+    }
+)
+@websocket_api.async_response
+async def ws_create(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create a setup for these lights with the config flow, then save the settings to it.
+
+    The result has the new `entry_id` and, as for apply, the settings `changed` and
+    `skipped`. If the flow refuses, the error code is its reason, such as `no_lights`
+    or `already_configured`.
+    """
+    try:
+        entry_id, applied = await async_create_setup(
+            hass, msg["name"], msg["lights"], msg["settings"], connection.context(msg)
+        )
+    except SetupNotCreated as err:
+        connection.send_error(msg["id"], err.code, CREATE_ERRORS.get(err.code, err.code))
+        return
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "apply_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"entry_id": entry_id, **applied})

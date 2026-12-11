@@ -83,6 +83,51 @@ class ApplySettingsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("pl_applying_settings", self.data)
 
 
+class CreateSetupTests(unittest.IsolatedAsyncioTestCase):
+    """A new setup goes through the config flow, and refusals end the flow."""
+
+    def setUp(self):
+        self.runtime = load_runtime()
+        self.apply = self.runtime.package.settings_apply
+        self.flow = SimpleNamespace(
+            async_init=AsyncMock(return_value={"type": "form", "flow_id": "f1"}),
+            async_configure=AsyncMock(),
+            async_abort=Mock(),
+        )
+        self.hass = SimpleNamespace(config_entries=FakeConfigEntries({}))
+        self.hass.config_entries.flow = self.flow
+        self.apply.async_apply_settings = AsyncMock(return_value={"changed": ["shaping_function"], "skipped": []})
+
+    async def test_the_form_gets_the_ranges_and_the_rest_is_applied(self):
+        self.flow.async_configure.return_value = {"type": "create_entry", "result": SimpleNamespace(entry_id="new")}
+        self.hass.config_entries.set_runtime("new", {"lights": ["light.desk"]})
+        settings = {"max_brightness": 64.6, "shaping_function": "triangular"}
+        entry_id, applied = await self.apply.async_create_setup(
+            self.hass, "Desk", ["light.desk"], settings, SimpleNamespace(user_id="u1")
+        )
+        self.assertEqual((entry_id, applied["changed"]), ("new", ["shaping_function"]))
+        self.assertEqual(self.flow.async_init.call_args.kwargs["context"], {"source": "user", "user_id": "u1"})
+        form = self.flow.async_configure.call_args.args[1]
+        self.assertEqual((form["name"], form["lights"], form["max_brightness"], form["min_brightness"]),
+                         ("Desk", ["light.desk"], 65, 1))
+        self.apply.async_apply_settings.assert_awaited_once()
+
+    async def test_a_form_error_ends_the_flow(self):
+        self.flow.async_configure.return_value = {"type": "form", "flow_id": "f1", "errors": {"base": "no_lights"}}
+        with self.assertRaises(self.apply.SetupNotCreated) as raised:
+            await self.apply.async_create_setup(self.hass, "Desk", ["light.fan"], {}, None)
+        self.assertEqual(raised.exception.code, "no_lights")
+        self.flow.async_abort.assert_called_once_with("f1")
+        self.apply.async_apply_settings.assert_not_awaited()
+
+    async def test_an_abort_is_reported(self):
+        self.flow.async_configure.return_value = {"type": "abort", "reason": "already_configured"}
+        with self.assertRaises(self.apply.SetupNotCreated) as raised:
+            await self.apply.async_create_setup(self.hass, "Desk", ["light.desk"], {}, None)
+        self.assertEqual(raised.exception.code, "already_configured")
+        self.flow.async_abort.assert_not_called()
+
+
 class HeldUpdateTests(unittest.IsolatedAsyncioTestCase):
     async def test_light_updates_wait_while_settings_are_applied(self):
         runtime = load_runtime()
