@@ -1,0 +1,149 @@
+"""WebSocket commands for the Periodic Lights frontend."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    ATTR_BEDTIME,
+    ATTR_BOOST_ACTIVE,
+    ATTR_BOOST_SHAPING_FUNCTION,
+    ATTR_BOOST_SHAPING_PARAM,
+    ATTR_BOOST_UNTIL,
+    ATTR_BRIGHTNESS_ENABLED,
+    ATTR_COLOR_TEMP_ENABLED,
+    ATTR_FIXED_MIN_TIME,
+    ATTR_SHAPING_FUNCTION,
+    ATTR_SHAPING_PARAM,
+    ATTR_USE_FIXED_MIN_TIME,
+    CONF_LIGHTS,
+    CONF_MAX_BRIGHTNESS,
+    CONF_MAX_KELVIN,
+    CONF_MIN_BRIGHTNESS,
+    CONF_MIN_KELVIN,
+    DOMAIN,
+    SHAPING_FUNCTIONS,
+)
+from .simulation import public_settings, simulate_day, simulation_settings
+from .solar_curve import solar_cycle_for_date
+from .temperature_curve import KEYS as TEMPERATURE_KEYS
+from .temperature_curve import SEPARATE
+
+# Same limits as the setup's number entities.
+_BRIGHTNESS = vol.All(vol.Coerce(float), vol.Range(min=0, max=100))
+_KELVIN = vol.All(vol.Coerce(float), vol.Range(min=1500, max=6500))
+_SHAPE = vol.In(SHAPING_FUNCTIONS)
+_SHAPE_PARAM = vol.All(vol.Coerce(float), vol.Range(min=0.1, max=5))
+_FIXED_TIME = vol.All(cv.time, lambda value: value.strftime("%H:%M:%S"))
+
+SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_MIN_BRIGHTNESS): _BRIGHTNESS,
+        vol.Optional(CONF_MAX_BRIGHTNESS): _BRIGHTNESS,
+        vol.Optional(CONF_MIN_KELVIN): _KELVIN,
+        vol.Optional(CONF_MAX_KELVIN): _KELVIN,
+        vol.Optional(ATTR_SHAPING_FUNCTION): _SHAPE,
+        vol.Optional(ATTR_SHAPING_PARAM): _SHAPE_PARAM,
+        vol.Optional(ATTR_USE_FIXED_MIN_TIME): cv.boolean,
+        vol.Optional(ATTR_FIXED_MIN_TIME): _FIXED_TIME,
+        vol.Optional(SEPARATE): cv.boolean,
+        vol.Optional(TEMPERATURE_KEYS[ATTR_SHAPING_FUNCTION]): _SHAPE,
+        vol.Optional(TEMPERATURE_KEYS[ATTR_SHAPING_PARAM]): _SHAPE_PARAM,
+        vol.Optional(TEMPERATURE_KEYS[ATTR_USE_FIXED_MIN_TIME]): cv.boolean,
+        vol.Optional(TEMPERATURE_KEYS[ATTR_FIXED_MIN_TIME]): _FIXED_TIME,
+        vol.Optional(ATTR_BRIGHTNESS_ENABLED): cv.boolean,
+        vol.Optional(ATTR_COLOR_TEMP_ENABLED): cv.boolean,
+        vol.Optional(ATTR_BEDTIME): cv.boolean,
+        vol.Optional(ATTR_BOOST_ACTIVE): cv.boolean,
+        # An ISO time, or null for a boost with no end.
+        vol.Optional(ATTR_BOOST_UNTIL): vol.Any(
+            None, vol.All(cv.datetime, lambda value: dt_util.as_utc(value).timestamp())
+        ),
+        vol.Optional(ATTR_BOOST_SHAPING_FUNCTION): _SHAPE,
+        vol.Optional(ATTR_BOOST_SHAPING_PARAM): _SHAPE_PARAM,
+    }
+)
+
+
+@callback
+def async_register_websocket_commands(hass: HomeAssistant) -> None:
+    """Register the integration's WebSocket commands once per Home Assistant."""
+    websocket_api.async_register_command(hass, ws_simulate)
+
+
+def _loaded_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.domain != DOMAIN:
+        return None
+    data = getattr(entry, "runtime_data", None)
+    return data if isinstance(data, dict) else None
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/simulate",
+        # Start from a loaded setup's current settings; without it, from defaults.
+        vol.Optional("entry_id"): str,
+        # Apply one of that setup's lights' own ranges.
+        vol.Optional("light_id"): cv.entity_id,
+        # A local date; defaults to today.
+        vol.Optional("date"): cv.date,
+        vol.Optional("step_minutes", default=5): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=60)
+        ),
+        vol.Optional("settings", default=dict): SETTINGS_SCHEMA,
+    }
+)
+@callback
+def ws_simulate(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return a day of curve values and light targets; nothing is sent to lights."""
+    entry_id = msg.get("entry_id")
+    light_id = msg.get("light_id")
+    base = None
+    if entry_id is not None:
+        base = _loaded_entry_data(hass, entry_id)
+        if base is None:
+            connection.send_error(
+                msg["id"], websocket_api.ERR_NOT_FOUND, f"No loaded {DOMAIN} entry {entry_id}"
+            )
+            return
+    if light_id is not None and (base is None or light_id not in base.get(CONF_LIGHTS, [])):
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"{light_id} is not a light of this entry"
+        )
+        return
+
+    settings = simulation_settings(base, msg["settings"], light_id)
+    day = msg.get("date") or dt_util.now().date()
+    cycle = solar_cycle_for_date(hass, day)
+    day_start = dt_util.start_of_local_day(day)
+    day_end = dt_util.start_of_local_day(day + timedelta(days=1))
+    points = simulate_day(
+        settings, day_start, day_end, cycle, timedelta(minutes=msg["step_minutes"]), light_id
+    )
+    connection.send_result(
+        msg["id"],
+        {
+            "date": day.isoformat(),
+            "entry_id": entry_id,
+            "light_id": light_id,
+            "settings": public_settings(settings),
+            "sun": {
+                "sunrise": cycle.sunrise.isoformat(),
+                "sunset": cycle.sunset.isoformat(),
+                "midday": cycle.midday.isoformat(),
+                "night_midpoint": cycle.night_midpoint.isoformat(),
+            },
+            "points": points,
+        },
+    )

@@ -8,6 +8,9 @@
     "@haberda"
   ],
   "config_flow": true,
+  "dependencies": [
+    "websocket_api"
+  ],
   "documentation": "https://github.com/haberda/periodic-lights-integration",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/haberda/periodic-lights-integration/issues",

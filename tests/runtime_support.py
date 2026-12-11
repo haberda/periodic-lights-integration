@@ -103,11 +103,17 @@ def load_runtime():
         def __init_subclass__(cls, **kwargs):
             pass
     module('homeassistant.config_entries', ConfigEntry=object, ConfigFlow=ConfigFlow, OptionsFlow=object)
-    module('voluptuous', Invalid=type('Invalid', (Exception,), {}))
+    # Schemas are built at import; the live suite checks their behavior.
+    module('voluptuous', Invalid=type('Invalid', (Exception,), {}), Schema=Mock(), Required=Mock(),
+           Optional=Mock(), All=Mock(), Any=Mock(), Coerce=Mock(), Range=Mock(), In=Mock())
+    module('homeassistant.components.websocket_api', websocket_command=lambda schema: lambda fn: fn,
+           async_register_command=Mock(), ActiveConnection=object, ERR_NOT_FOUND='not_found')
     module('homeassistant.exceptions', HomeAssistantError=type('HomeAssistantError', (Exception,), {}))
     module('homeassistant.const', EVENT_HOMEASSISTANT_STARTED='started')
     module('homeassistant.helpers')
     module('homeassistant.helpers.selector', selector=lambda config: config)
+    module('homeassistant.helpers.config_validation', config_entry_only_config_schema=Mock(),
+           date=Mock(), time=Mock(), datetime=Mock(), entity_id=Mock(), boolean=Mock())
     module('homeassistant.helpers.sun', get_astral_observer=Mock())
     module('homeassistant.helpers.device_registry', async_get=Mock(), EVENT_DEVICE_REGISTRY_UPDATED='device_registry_updated')
     module('homeassistant.helpers.entity_registry', async_get=Mock(), EVENT_ENTITY_REGISTRY_UPDATED='entity_registry_updated')
@@ -122,7 +128,7 @@ def load_runtime():
            parse_datetime=lambda value: datetime.fromisoformat(value))
     package = module('review_periodic_lights', __path__=[str(ROOT)])
     with patch.dict(sys.modules, modules):
-        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'temperature_entities', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
+        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'websocket', 'temperature_entities', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
             spec = importlib.util.spec_from_file_location(f'{package.__name__}.{name}', ROOT / f'{name}.py')
             loaded = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = loaded
