@@ -2,13 +2,16 @@
   "domain": "periodic_lights",
   "name": "Periodic Lights",
   "after_dependencies": [
-    "logbook"
+    "frontend",
+    "logbook",
+    "panel_custom"
   ],
   "codeowners": [
     "@haberda"
   ],
   "config_flow": true,
   "dependencies": [
+    "http",
     "websocket_api"
   ],
   "documentation": "https://github.com/haberda/periodic-lights-integration",

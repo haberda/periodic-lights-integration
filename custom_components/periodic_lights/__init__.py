@@ -75,6 +75,7 @@ from .light_selection import (
     get_effective,
 )
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
+from .panel import async_register_panel
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,6 +89,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register what all setups share; each setup is a config entry."""
     async_register_websocket_commands(hass)
+    await async_register_panel(hass)
     return True
 
 
