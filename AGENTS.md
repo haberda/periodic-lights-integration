@@ -35,6 +35,9 @@ All integration code lives in `custom_components/periodic_lights/`:
 - `strings.json`, `translations/en.json`: UI strings and state translations.
 - `manifest.json`: integration metadata and runtime dependencies.
 
+`simulator/index.html` is a standalone browser simulator served by GitHub Pages. It
+reimplements the curve math in JavaScript; keep it in step with the Python modules.
+
 `hacs.json` contains HACS metadata. Source artwork is in `assets/images/`; packaged
 brand images are in `custom_components/periodic_lights/brand/`.
 
