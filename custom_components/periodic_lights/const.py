@@ -79,6 +79,7 @@ DEFAULT_UPDATE_INTERVAL = 300       # seconds
 DEFAULT_TRANSITION = 5              # seconds
 DEFAULT_SHAPING_PARAM = 1.0         # Gamma=1 => baseline half-sine
 DEFAULT_SHAPING_FUNCTION = "gamma_sine"
+SHAPING_FUNCTIONS = ("gamma_sine", "time_warped_sine", "triangular", "eased_triangular")
 DEFAULT_FIXED_MIN_TIME = "00:00"
 DEFAULT_BOOST_SHAPING_FUNCTION = "gamma_sine"
 DEFAULT_BOOST_SHAPING_PARAM = 0.3   # Gamma < 1 lifts the evening while keeping the curve's shape
