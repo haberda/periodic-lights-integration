@@ -1,7 +1,8 @@
 // Periodic Lights sidebar panel. Every value it draws comes from the integration's
 // periodic_lights/simulate WebSocket command, so it uses the same math as the lights.
-// It changes nothing, except during a live preview, which the user turns on: then the
-// setup's lights follow the panel's settings until it is turned off or the page closes.
+// It changes nothing unless the user asks: a live preview makes the setup's lights follow
+// the panel's settings until it is turned off or the page closes, and "Save to setup"
+// stores the settings through the setup's own control entities.
 
 const DOMAIN = "periodic_lights";
 const STORAGE_KEY = "periodic-lights-panel:entry";
@@ -11,6 +12,18 @@ const FNS = [
   ["triangular", "Triangular (linear)"],
   ["eased_triangular", "Eased triangular"],
 ];
+// Names for settings in messages, as the setup's controls call them.
+const KEY_LABELS = {
+  min_brightness: "Minimum brightness", max_brightness: "Maximum brightness",
+  min_kelvin: "Minimum color temperature", max_kelvin: "Maximum color temperature",
+  shaping_function: "Shaping function", shaping_param: "Shaping parameter",
+  use_fixed_min_time: "Use fixed minimum time", fixed_min_time: "Fixed minimum time",
+  separate_temperature_curve: "Use separate temperature curve",
+  temperature_shaping_function: "Temperature shaping function", temperature_shaping_param: "Temperature shaping parameter",
+  temperature_use_fixed_min_time: "Temperature use fixed minimum time", temperature_fixed_min_time: "Temperature fixed minimum time",
+  brightness_enabled: "Brightness updates", color_temp_enabled: "Color temp updates",
+  boost_shaping_function: "Boost shaping function", boost_shaping_param: "Boost shaping parameter",
+};
 const DEFAULTS = {
   entry: "", light: "", date: "",
   minB: 1, maxB: 100, minK: 2500, maxK: 5000,
@@ -98,6 +111,10 @@ select, input[type=time], input[type=date] { width: 100%; background: var(--inpu
 button { font: inherit; font-size: 13px; background: var(--input); color: var(--text);
   border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--text-primary-color, #fff); }
+button:disabled { opacity: .5; cursor: default; }
+.confirm { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 10px; font-size: 13px; }
+.confirm p { margin: 0; }
 section.right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 svg { display: block; width: 100%; height: auto; user-select: none; }
 svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
@@ -123,8 +140,8 @@ const TEMPLATE = `
 <div class="toolbar"><span id="menu"></span><div class="title">Periodic Lights</div></div>
 <header>
   <p>See the brightness and color temperature a setup sends over a day, for any date at your home's
-  location. Values come from the integration's own calculations. Changes here are not saved. They are
-  sent to your lights only while live preview is on.</p>
+  location. Values come from the integration's own calculations. Changes here are saved only when you
+  choose Save to setup, and are sent to your lights only while live preview is on.</p>
 </header>
 <main>
 <aside>
@@ -136,7 +153,14 @@ const TEMPLATE = `
       <p class="hint" id="lightRanges" hidden></p>
       <div class="row two"><label for="date">Date</label><input type="date" id="date"></div>
       <div class="row"><label for="doy">Day of year</label><input type="range" id="doy" min="1" max="366" step="1"><output id="doyOut"></output></div>
-      <div class="buttons"><button type="button" id="reload">Reload setup's settings</button></div>
+      <div class="buttons"><button type="button" id="reload">Reload setup's settings</button>
+        <button type="button" id="save">Save to setup…</button></div>
+      <div class="confirm" id="saveConfirm" hidden>
+        <p id="saveQuestion"></p>
+        <div class="buttons"><button type="button" class="primary" id="saveYes">Save</button>
+          <button type="button" id="saveNo">Cancel</button></div>
+      </div>
+      <p class="hint" id="saveStatus" role="status" hidden></p>
       <label class="check"><input type="checkbox" id="live"> Live preview on the lights</label>
       <p class="hint" id="liveHint">The setup's lights that are on and adapting follow these settings at the
       current time, until you turn this off or leave this page. Nothing is saved.</p>
@@ -291,6 +315,9 @@ class PeriodicLightsPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("aside input, aside select").forEach((e) => e.addEventListener("input", (ev) => this._onInput(ev)));
     this.$("t").addEventListener("input", (ev) => { this._idx = +ev.target.value; this._drawCursor(); });
     this.$("reload").onclick = () => this._loadSetup();
+    this.$("save").onclick = () => this._askSave();
+    this.$("saveYes").onclick = () => this._save();
+    this.$("saveNo").onclick = () => this._setSaveConfirm(false);
     this.$("live").addEventListener("change", (ev) => (ev.target.checked ? this._startLive() : this._stopLive()));
     this.$("now").onclick = () => this._goNow();
     this.$("play").onclick = () => (this._timer ? this._stopPlay() : this._startPlay());
@@ -342,6 +369,8 @@ class PeriodicLightsPanel extends HTMLElement {
     lights.value = this.S.light;
     this.$("lightRow").hidden = !this.S.entry;
     this.$("live").disabled = !this.S.entry;
+    this.$("save").disabled = !this.S.entry;
+    this._setSaveConfirm(false);
     this._syncInputs();
     this._refresh(true);
   }
@@ -580,6 +609,49 @@ class PeriodicLightsPanel extends HTMLElement {
     if (this.shadowRoot.getElementById("live")) {
       this.$("live").checked = false;
       this._setLiveNotice(null);
+    }
+  }
+
+  // ---------- Save to setup ----------
+  _setupName() { return this.$("entry").selectedOptions[0]?.text || "the setup"; }
+
+  _askSave() {
+    if (!this.S.entry) return;
+    this.$("saveQuestion").textContent = `Save these ranges, curves, and switches to ${this._setupName()}? `
+      + "They replace the setup's current settings. Boost and bedtime windows are not saved.";
+    this._setSaveConfirm(true);
+    this._setSaveStatus(null);
+  }
+
+  _setSaveConfirm(show) {
+    this.$("saveConfirm").hidden = !show;
+    this.$("save").hidden = show;
+  }
+
+  _setSaveStatus(text) {
+    this.$("saveStatus").hidden = !text;
+    this.$("saveStatus").textContent = text || "";
+  }
+
+  async _save() {
+    const entry = this.S.entry, name = this._setupName();
+    this.$("saveYes").disabled = true;
+    try {
+      // Boost and bedtime are left out: the setup keeps its own.
+      const settings = this._settings();
+      delete settings.boost_active; delete settings.bedtime;
+      const result = await this._hass.callWS({ type: `${DOMAIN}/apply`, entry_id: entry, settings });
+      const n = result.changed.length;
+      let text = n ? `Saved ${n} setting${n === 1 ? "" : "s"} to ${name}.` : `${name} already has these settings.`;
+      if (result.skipped.length) {
+        text += ` Not saved, because the control is missing or disabled: ${result.skipped.map((k) => KEY_LABELS[k] || k).join(", ")}.`;
+      }
+      this._setSaveStatus(text);
+    } catch (err) {
+      this._setSaveStatus(`Could not save to ${name}: ${err.message || err.code || err}`);
+    } finally {
+      this.$("saveYes").disabled = false;
+      this._setSaveConfirm(false);
     }
   }
 

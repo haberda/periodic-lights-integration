@@ -254,8 +254,9 @@ shown, with sun times for your home's location. Hover over the chart or drag the
 slider to read the values at a time.
 
 The panel loads the setup's current settings, and **Reload setup's settings** brings
-them back after you change things. Changes in the panel are not saved. Its values come
-from the same calculations the lights use, including per-light ranges and rounding.
+them back after you change things. Changes in the panel are not saved until you choose
+**Save to setup**. Its values come from the same calculations the lights use, including
+per-light ranges and rounding.
 
 A setup has no boost start time or bedtime schedule, so the panel lets you choose a
 window for each. An active boost or bedtime is shown as starting now.
@@ -274,6 +275,20 @@ values rather than every step. The preview ends when you turn it off, pick anoth
 setup, or leave the page, and the lights go back to the setup's own values with its
 usual transition. Nothing is saved. One preview runs per setup: starting one in another
 browser ends the first, and reloading the setup ends it too.
+
+### Saving to a setup
+
+**Save to setup** asks for confirmation, then stores the panel's ranges, curves, and
+update switches in the setup. Each setting is changed through the setup's own control
+entity, as if you had changed it on the device page: it shows in the logbook under your
+name and is kept across restarts. Only settings that differ are changed, and the lights
+get one update at the end rather than one per setting.
+
+Some things are not saved. The boost and bedtime windows exist only in the panel, so
+the setup's boost and bedtime switches are left as they are. Per-light ranges are not
+changed; the panel's ranges are the setup's shared ones. The temperature curve settings
+are saved only when the separate temperature curve is on. A setting whose control
+entity is disabled is skipped, and the panel says which.
 
 ## Per-light adaptation diagnostics
 
@@ -422,6 +437,15 @@ values again. If the preview ends another way, the subscriber gets
 or `"unloaded"` when the setup unloads.
 `periodic_lights/live_preview/update`, with `entry_id` and `settings`, changes the
 settings of the same connection's preview.
+
+`periodic_lights/apply`, with `entry_id` and `settings`, saves settings to a loaded
+setup by calling each setting's entity action (`number.set_value`, `select.select_option`,
+`switch.turn_on` or `turn_off`, `time.set_value`) with the caller's context. It requires
+an administrator. Boost and bedtime are ignored, and the temperature curve settings are
+ignored while the separate temperature curve is off. The result lists the settings that
+were `changed` and those `skipped` because their entity is missing or disabled. Light
+updates are held while the actions run and one forced update follows. If an action
+fails, the command returns `apply_failed` and the settings before it stay changed.
 
 The preview settings are held in the setup's runtime data and applied by
 `effective_settings`, so light commands, the sensors, and the image all use them.

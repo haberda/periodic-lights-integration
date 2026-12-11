@@ -16,6 +16,9 @@
 - A live preview switch on the sidebar page. While it is on, the setup's lights follow
   the page's settings; turning it off or leaving the page puts them back. Nothing is
   saved. See [Live preview](docs.md#live-preview).
+- **Save to setup** on the sidebar page stores its ranges, curves, and update switches
+  in the setup through the setup's own controls, with one light update at the end. See
+  [Saving to a setup](docs.md#saving-to-a-setup).
 
 ## 0.5.3
 
