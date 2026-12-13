@@ -16,6 +16,7 @@ from .const import (
     ATTR_BOOST_SHAPING_FUNCTION,
     ATTR_BOOST_SHAPING_PARAM,
     ATTR_BOOST_UNTIL,
+    ATTR_LIVE_PREVIEW_SETTINGS,
     ATTR_SHAPING_FUNCTION,
     ATTR_SHAPING_PARAM,
     DEFAULT_BOOST_SHAPING_FUNCTION,
@@ -41,10 +42,14 @@ def boost_active(data: dict[str, Any], now_ts: float | None = None) -> bool:
 def effective_settings(data: dict[str, Any], now_ts: float | None = None) -> dict[str, Any]:
     """Return the settings the curve should follow right now.
 
-    While boost is active, the shared shaping function and parameter are replaced.
-    A linked temperature curve reads the shared keys, so it follows the boost too;
-    a separate temperature curve keeps its own shaping.
+    During a live preview, the panel's settings replace the setup's own, including
+    its boost and bedtime. While boost is active, the shared shaping function and
+    parameter are replaced. A linked temperature curve reads the shared keys, so it
+    follows the boost too; a separate temperature curve keeps its own shaping.
     """
+    preview = data.get(ATTR_LIVE_PREVIEW_SETTINGS)
+    if preview is not None:
+        data = {**data, **preview}
     if not boost_active(data, now_ts):
         return data
     result = dict(data)

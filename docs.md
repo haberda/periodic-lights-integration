@@ -5,6 +5,7 @@
 - [Configuration](#configuration)
 - [Shaping functions](#shaping-functions)
 - [Daily curve preview](#daily-curve-preview)
+- [Simulator panel](#simulator-panel)
 - [Per-light adaptation diagnostics](#per-light-adaptation-diagnostics)
 - [Separate temperature curve](#separate-temperature-curve)
 - [Avoiding redundant light commands](#avoiding-redundant-light-commands)
@@ -244,6 +245,63 @@ Per-light ranges, manual overrides, and light on/off state are not forecasts in 
 setup-wide graph. Daylight-saving days contain 23 or 25 actual hours where applicable.
 The image has no hover tooltips and requires no custom dashboard resource.
 
+## Simulator panel
+
+Administrators get a **Periodic Lights** page in the sidebar. Choose a setup and,
+optionally, one of its lights, then change the ranges, curve, boost, and bedtime to see
+the brightness and color temperature the lights would get over a day. Any date can be
+shown, with sun times for your home's location. Hover over the chart or drag the time
+slider to read the values at a time.
+
+The panel loads the setup's current settings, and **Reload setup's settings** brings
+them back after you change things. Changes in the panel are not saved until you choose
+**Save to setup**. Its values come from the same calculations the lights use, including
+per-light ranges and rounding.
+
+A setup has no boost start time or bedtime schedule, so the panel lets you choose a
+window for each. An active boost or bedtime is shown as starting now.
+
+### Live preview
+
+Turn on **Live preview on the lights** to have the setup's lights follow the panel's
+settings at the current time. Boost and bedtime apply when now falls inside their
+windows. The setup's sensors and preview image follow the same settings while the
+preview is on. Lights that are off, overridden, or not adapting are left alone, as
+usual.
+
+Commands during a preview use a transition of at most one second and are at least a
+second apart after it finishes, so a fast run of slider changes sends the latest
+values rather than every step. The preview ends when you turn it off, pick another
+setup, or leave the page, and the lights go back to the setup's own values with its
+usual transition. Nothing is saved. One preview runs per setup: starting one in another
+browser ends the first, and reloading the setup ends it too.
+
+### Saving to a setup
+
+**Save to setup** asks for confirmation, then stores the panel's ranges, curves, and
+update switches in the setup. Each setting is changed through the setup's own control
+entity, as if you had changed it on the device page: it shows in the logbook under your
+name and is kept across restarts. Only settings that differ are changed, and the lights
+get one update at the end rather than one per setting.
+
+Some things are not saved. The boost and bedtime windows exist only in the panel, so
+the setup's boost and bedtime switches are left as they are. Per-light ranges are not
+changed; the panel's ranges are the setup's shared ones. The temperature curve settings
+are saved only when the separate temperature curve is on. A setting whose control
+entity is disabled is skipped, and the panel says which.
+
+### Creating a setup from the panel
+
+**New setup** creates a setup with the panel's settings. Enter a name and pick its
+lights; lights that only switch on and off are not listed. The setup is created by the
+same config flow as **Add integration**, so the same checks apply: the name must be new,
+at least one light must support brightness or color temperature, and the minimums must
+not be above the maximums. The panel's ranges go into the new setup, the rest of its
+settings are then saved as with **Save to setup**, and the panel switches to it.
+
+The panel picks lights by name only. To choose lights by area or label, or to change
+the update interval or transition, use the setup's **Configure** button afterwards.
+
 ## Per-light adaptation diagnostics
 
 Each configured light has an **Adaptation** diagnostic sensor on the setup's device page.
@@ -340,6 +398,80 @@ been tested with.
 `simulator/index.html` is a standalone page with no dependencies. GitHub Pages serves it
 from the `main` branch. It reimplements the curve math and solar timing in JavaScript,
 so mirror changes to `curve_math.py`, `solar_curve.py`, or `curve_model.py` there.
+
+The sidebar panel is `custom_components/periodic_lights/panel/periodic-lights-panel.js`,
+a plain web component with no build step. `panel.py` serves it at
+`/periodic_lights_static/` and registers it with `panel_custom` when the frontend is
+loaded. The panel has no curve math of its own: it draws only what the WebSocket commands
+return. Its module URL carries the integration version, so browsers fetch it again after
+an upgrade.
+
+### WebSocket commands
+
+`periodic_lights/setups` lists the loaded setups, sorted by title, with each one's
+`entry_id`, `title`, and `lights`.
+
+`periodic_lights/simulate` returns a day of curve values and light targets, calculated
+with the same functions the live lights use. It reads settings and sends nothing to
+lights. It is meant for a frontend that previews changes before they are applied.
+
+| Field | Meaning |
+|---|---|
+| `entry_id` | Optional. Start from this loaded setup's current settings. Without it, defaults are used. |
+| `light_id` | Optional. Apply this light's own ranges; it must be one of the setup's lights. |
+| `date` | Optional local date, `YYYY-MM-DD`. Defaults to today. |
+| `step_minutes` | Optional sample spacing, 1 to 60. Defaults to 5. |
+| `settings` | Optional overrides, with the same keys and limits as the setup's controls. `boost_until` takes an ISO time or `null`. Unknown keys are rejected. |
+
+The result has the `settings` used, in the form `settings` accepts, the setup's
+`lights`, the chosen light's own `light_ranges`, the day's `sun` times, and `points`
+from local midnight to the next. Each point has the curve values
+the desired-value sensors show (`desired_brightness`, `desired_color_temp`) and the
+values a light update would send (`brightness_pct`, `color_temp_kelvin`, `turns_off`).
+The command values include bedtime and per-light ranges, and are `null` for a
+disabled control.
+
+Today uses the solar cycle live control uses, read from `sun.sun`. Other dates are
+calculated for Home Assistant's location. Days without a sunrise or sunset use 6:00 to
+18:00. Boost has no stored start, so a boost applies to every point before its end.
+
+```json
+{"id": 1, "type": "periodic_lights/simulate", "entry_id": "…", "date": "2026-12-21",
+ "settings": {"shaping_function": "triangular", "max_brightness": 80}}
+```
+
+`periodic_lights/live_preview` makes a loaded setup's lights follow `settings` (as in
+`simulate`, including `boost_active` and `bedtime`) until the subscription ends. It
+requires an administrator. After the result it sends `{"state": "active"}`.
+Unsubscribing or closing the connection ends the preview and sends the setup's own
+values again. If the preview ends another way, the subscriber gets
+`{"state": "ended", "reason": "replaced"}` when another preview of the setup starts,
+or `"unloaded"` when the setup unloads.
+`periodic_lights/live_preview/update`, with `entry_id` and `settings`, changes the
+settings of the same connection's preview.
+
+`periodic_lights/apply`, with `entry_id` and `settings`, saves settings to a loaded
+setup by calling each setting's entity action (`number.set_value`, `select.select_option`,
+`switch.turn_on` or `turn_off`, `time.set_value`) with the caller's context. It requires
+an administrator. Boost and bedtime are ignored, and the temperature curve settings are
+ignored while the separate temperature curve is off. The result lists the settings that
+were `changed` and those `skipped` because their entity is missing or disabled. Light
+updates are held while the actions run and one forced update follows. If an action
+fails, the command returns `apply_failed` and the settings before it stay changed.
+
+`periodic_lights/create`, with `name`, `lights` (entity IDs), and `settings`, runs the
+config flow's user step with those lights, the `settings` ranges, and the default
+interval, transition, and selection rules, then applies the rest of `settings` to the
+new setup. It requires an administrator. The result has the new `entry_id` plus
+`changed` and `skipped` as for apply. If the flow refuses, the error code is its reason
+(`no_lights`, `min_brightness_greater_than_max`, `min_kelvin_greater_than_max`, or
+`already_configured`) and no flow is left open.
+
+The preview settings are held in the setup's runtime data and applied by
+`effective_settings`, so light commands, the sensors, and the image all use them.
+Transitions are capped at `LIVE_PREVIEW_MAX_TRANSITION` and commands are spaced by the
+transition plus `LIVE_PREVIEW_SETTLE`, so a light's reports from one command do not
+arrive during the next one and look like a manual change.
 
 ### Dependency compatibility
 

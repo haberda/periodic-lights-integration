@@ -13,6 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTR_APPLYING_SETTINGS,
     ATTR_TURN_ON_PENDING,
     ATTR_FAILED_LIGHTS,
     ATTR_OVERRIDDEN_LIGHTS,
@@ -34,6 +35,7 @@ from .const import (
     ATTR_BEDTIME,
     ATTR_LIGHT_SETTINGS,
     ATTR_LAST_LIGHT_UPDATE,
+    ATTR_LIVE_PREVIEW_SETTINGS,
     ATTR_SHAPING_PARAM,
     ATTR_SHAPING_FUNCTION,
     DEFAULT_MIN_BRIGHTNESS,
@@ -43,6 +45,7 @@ from .const import (
     DEFAULT_TRANSITION,
     DEFAULT_SHAPING_PARAM,
     DEFAULT_SHAPING_FUNCTION,
+    LIVE_PREVIEW_MAX_TRANSITION,
     SIGNAL_UPDATE_SENSORS,
     SIGNAL_REFRESH_ENTITIES,
 )
@@ -242,6 +245,9 @@ async def async_update_lights_for_entry(
     entry_data = get_entry_data(hass, entry_id)
     if entry_data is None:
         return
+    if entry_data.get(ATTR_APPLYING_SETTINGS):
+        # Applying several settings ends with one forced update.
+        return
     tasks = entry_data.setdefault(ATTR_UPDATE_TASKS, set())
     # A long split transition must finish before another periodic update starts.
     if tasks and not force:
@@ -285,13 +291,17 @@ async def _async_update_lights_for_entry(
     now = dt_util.utcnow()
 
     transition = float(entry_data.get(CONF_TRANSITION, DEFAULT_TRANSITION))
+    if entry_data.get(ATTR_LIVE_PREVIEW_SETTINGS) is not None:
+        # Short transitions keep the lights close to the panel during a preview.
+        transition = min(transition, LIVE_PREVIEW_MAX_TRANSITION)
 
-    # Boost swaps the shape; timing, ranges and transitions are unchanged.
+    # Boost swaps the shape and a live preview swaps the settings; eligibility,
+    # overrides, and transitions still come from the setup.
     curve_settings = effective_settings(entry_data)
     shaping_param = float(curve_settings.get(ATTR_SHAPING_PARAM, DEFAULT_SHAPING_PARAM))
     shaping_func = curve_settings.get(ATTR_SHAPING_FUNCTION, DEFAULT_SHAPING_FUNCTION)
 
-    phase = _compute_phase_with_optional_override(hass, entry_data)
+    phase = _compute_phase_with_optional_override(hass, curve_settings)
     pct_shaped = apply_shaping(phase, shaping_func, shaping_param)
     temperature_settings = temperature_curve_settings(curve_settings)
     temperature_phase = _compute_phase_with_optional_override(hass, temperature_settings)
@@ -310,7 +320,7 @@ async def _async_update_lights_for_entry(
     for light_id in lights:
         if light_adaptation_status(hass, entry_data, light_id) != "adapting":
             continue
-        desired_bri, desired_kelvin = light_targets(entry_data, light_id, pct_shaped, temperature_shaped)
+        desired_bri, desired_kelvin = light_targets(curve_settings, light_id, pct_shaped, temperature_shaped)
 
         if desired_bri is not None and desired_bri < 1:
             lights_to_turn_off.append((light_id, transition))

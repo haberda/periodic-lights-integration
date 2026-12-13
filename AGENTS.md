@@ -22,11 +22,24 @@ All integration code lives in `custom_components/periodic_lights/`:
   timing, and shared timestamp-based curve evaluation.
 - `temperature_curve.py`, `temperature_entities.py`: independent temperature
   settings and their restore-capable controls.
-- `boost.py`: boost state and `effective_settings`, which swaps in the boost shape.
-  Live targets, diagnostics, and the preview all read shaping through it.
+- `boost.py`: boost state and `effective_settings`, which applies a live preview's
+  settings and swaps in the boost shape. Live targets, diagnostics, and the preview
+  image all read settings through it.
 - `boost_control.py`: starting, stopping, expiring, and restoring boost.
 - `sensor.py`: desired-value and per-light adaptation diagnostics.
 - `image.py`, `preview.py`: native image entity and cached PNG curve rendering.
+- `simulation.py`: a day of curve values and light targets from a settings snapshot,
+  using `light_targets` so it matches what live control sends.
+- `live_preview.py`: live preview sessions, which make a setup's lights follow the
+  panel's settings, with spaced commands and a restore when the preview ends.
+- `settings_apply.py`: saving panel settings to a setup through its control entities,
+  with light updates held until the last one, and creating a setup through the config
+  flow before saving to it.
+- `websocket.py`: the `periodic_lights/setups`, `periodic_lights/simulate`, live
+  preview, `periodic_lights/apply`, and `periodic_lights/create` commands, registered in
+  `async_setup`.
+- `panel.py`, `panel/periodic-lights-panel.js`: the admin sidebar panel. The panel
+  draws only what the WebSocket commands return; keep curve math out of it.
 - `switch.py`, `number.py`, `select.py`, `time.py`, `button.py`: user controls.
 - `runtime.py`: accessors for each setup's state, stored in `entry.runtime_data`.
   Do not put state in `hass.data`.
@@ -107,7 +120,9 @@ that distinction and any checks you could not run.
 its neighboring `tests/curve_math.py` is not the production math module. Test actual
 integration calculations rather than relying on the plot script.
 
-For preview changes, also render and inspect a sample PNG. For documentation-only
+For preview changes, also render and inspect a sample PNG. For panel changes, run
+`node --check` on the panel module and try the panel in a browser against a running Home
+Assistant; the test suites do not load the frontend. For documentation-only
 changes, check local links, heading anchors, image paths, and whitespace; a full
 runtime test run is unnecessary.
 

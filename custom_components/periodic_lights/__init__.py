@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.components import logbook
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CoreState, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -74,11 +75,23 @@ from .light_selection import (
     get_effective,
 )
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
+from .live_preview import end_live_preview_on_unload
+from .panel import async_register_panel
+from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
 # Seconds to wait after a registry change before re-resolving area lights
 REGISTRY_REFRESH_DELAY = 2
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    """Register what all setups share; each setup is a config entry."""
+    async_register_websocket_commands(hass)
+    await async_register_panel(hass)
+    return True
 
 
 def _get_brightness_pct_from_state(state) -> int | None:
@@ -616,6 +629,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry_state:
         cancel_pending_light_updates(entry_state)
         cancel_boost_timer(entry_state)
+        end_live_preview_on_unload(entry_state)
         entry_state[ATTR_STOP_LIGHT_UPDATES]()
         # Unsubscribe global on/off listener
         unsub = entry_state.get(ATTR_LIGHT_ON_LISTENER)
