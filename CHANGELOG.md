@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+### Changed
+
+- Setups no longer update all at once: each setup's periodic update gets a fixed
+  offset within its interval, which spreads Zigbee traffic.
+
 ## 0.6.0
 
 ### Added
