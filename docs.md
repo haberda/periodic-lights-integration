@@ -8,6 +8,7 @@
 - [Simulator panel](#simulator-panel)
 - [Per-light adaptation diagnostics](#per-light-adaptation-diagnostics)
 - [Separate temperature curve](#separate-temperature-curve)
+- [Periodic update timing](#periodic-update-timing)
 - [Avoiding redundant light commands](#avoiding-redundant-light-commands)
 - [Development](#development)
 
@@ -334,6 +335,15 @@ Place the existing controls and temperature controls in separate Entities cards 
 make a Brightness Curve / Temperature Curve dashboard layout.
 
 The daily curve preview applies these temperature settings to its temperature plot.
+
+## Periodic update timing
+
+Each setup updates its lights once per update interval, at a fixed offset within the
+interval. The offset comes from the setup's entry ID, so it stays the same across
+restarts and reloads, and setups with the same interval update at different moments
+instead of sending commands to every light at once. Changing the update interval keeps
+the setup's position as the same fraction of the new interval. Turning a light on,
+boost, clearing overrides, and other changes still update the lights straight away.
 
 ## Avoiding redundant light commands
 

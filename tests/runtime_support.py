@@ -123,7 +123,8 @@ def load_runtime():
     module('homeassistant.helpers.device_registry', async_get=Mock(), EVENT_DEVICE_REGISTRY_UPDATED='device_registry_updated')
     module('homeassistant.helpers.entity_registry', async_get=Mock(), EVENT_ENTITY_REGISTRY_UPDATED='entity_registry_updated')
     module('homeassistant.helpers.dispatcher', async_dispatcher_send=Mock(), async_dispatcher_connect=Mock())
-    module('homeassistant.helpers.event', async_call_later=Mock(), async_track_state_change_event=Mock(), async_track_time_interval=Mock())
+    module('homeassistant.helpers.event', async_call_later=Mock(), async_track_state_change_event=Mock(), async_track_time_interval=Mock(),
+           async_track_point_in_utc_time=Mock())
     module('homeassistant.helpers.typing', ConfigType=dict)
     module('homeassistant.util')
     module('homeassistant.util.dt', utcnow=lambda: datetime.now(timezone.utc), as_local=lambda dt: dt,
@@ -133,7 +134,7 @@ def load_runtime():
            parse_datetime=lambda value: datetime.fromisoformat(value))
     package = module('review_periodic_lights', __path__=[str(ROOT)])
     with patch.dict(sys.modules, modules):
-        for name in ('const', 'runtime', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'temperature_entities', 'settings_apply', 'websocket', 'panel', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
+        for name in ('const', 'runtime', 'update_schedule', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'temperature_entities', 'settings_apply', 'websocket', 'panel', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
             spec = importlib.util.spec_from_file_location(f'{package.__name__}.{name}', ROOT / f'{name}.py')
             loaded = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = loaded

@@ -1,6 +1,7 @@
 """Run with: python -m unittest discover -s tests -p 'test_runtime*.py'."""
 import asyncio
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -202,32 +203,48 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp = OverrideTests.asyncSetUp
     state = OverrideTests.state
 
+    def scheduled(self):
+        """The time and callback of the last periodic update scheduled."""
+        call = self.integration.async_track_point_in_utc_time.call_args
+        return call.args[2], call.args[1]
+
+    def assert_on_grid(self, when, interval):
+        # Updates fall at the entry's offset within the interval, after now.
+        offset = self.runtime.package.update_schedule.update_offset('entry', interval)
+        slots = (when.timestamp() - offset) / interval
+        self.assertAlmostEqual(slots, round(slots), places=6)
+        lead = (when - datetime.now(timezone.utc)).total_seconds()
+        self.assertTrue(0 < lead <= interval, lead)
+
     async def test_timer_runs_without_sensor_entities(self):
-        timer = self.integration.async_track_time_interval
-        self.assertEqual(timer.call_args.args[2].total_seconds(), 300)
+        when, fire = self.scheduled()
+        self.assert_on_grid(when, 300)
         update = AsyncMock()
         self.integration.async_update_lights_for_entry = update
-        await timer.call_args.args[1](None)
+        await fire(when)
         update.assert_awaited_once_with(self.hass, 'entry')
+        # The next update is one interval later, even if the timer fired early.
+        next_when, _ = self.scheduled()
+        self.assertEqual((next_when - when).total_seconds(), 300)
 
     async def test_number_changes_reschedule_exact_interval(self):
         number = self.runtime.package.number.PeriodicLightsUpdateIntervalNumber(self.hass, 'entry', 'Test')
-        timer = self.integration.async_track_time_interval
+        timer = self.integration.async_track_point_in_utc_time
         for interval in (10, 90):
             old_cancel = timer.return_value
             old_cancel.reset_mock()
             await number.async_set_native_value(interval)
             old_cancel.assert_called_once_with()
-            self.assertEqual(timer.call_args.args[2].total_seconds(), interval)
+            self.assert_on_grid(self.scheduled()[0], interval)
 
     async def test_restored_interval_reschedules_timer(self):
         number = self.runtime.package.number.PeriodicLightsUpdateIntervalNumber(self.hass, 'entry', 'Test')
         number.async_get_last_state = AsyncMock(return_value=SimpleNamespace(state='90'))
         await number.async_added_to_hass()
-        self.assertEqual(self.integration.async_track_time_interval.call_args.args[2].total_seconds(), 90)
+        self.assert_on_grid(self.scheduled()[0], 90)
 
     async def test_unload_cancels_timer(self):
-        cancel = self.integration.async_track_time_interval.return_value
+        cancel = self.integration.async_track_point_in_utc_time.return_value
         self.hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
         await self.integration.async_unload_entry(self.hass, self.entry)
         cancel.assert_called_once_with()

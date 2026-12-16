@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 from pprint import pformat
 from typing import Any
 
@@ -14,7 +13,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.start import async_at_started
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
@@ -77,6 +81,7 @@ from .light_selection import (
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
 from .live_preview import end_live_preview_on_unload
 from .panel import async_register_panel
+from .update_schedule import next_update_time, update_offset
 from .websocket import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -495,10 +500,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     # The entry owns light scheduling; diagnostic sensors can be disabled safely.
+    # Each setup updates at its own fixed offset within the interval, so setups
+    # with the same interval do not all send commands at the same moment.
     cancel_update_timer = None
 
-    async def _periodic_update(_now) -> None:
-        await async_update_lights_for_entry(hass, entry.entry_id)
+    def _update_interval() -> float:
+        return float(entry_state.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
+
+    @callback
+    def _schedule_next_update(after) -> None:
+        nonlocal cancel_update_timer
+        when = next_update_time(after, entry.entry_id, _update_interval())
+
+        async def _periodic_update(_now) -> None:
+            # Schedule from the planned time: a timer that fires a little early must
+            # not pick the same slot again.
+            _schedule_next_update(max(dt_util.utcnow(), when))
+            await async_update_lights_for_entry(hass, entry.entry_id)
+
+        cancel_update_timer = async_track_point_in_utc_time(hass, _periodic_update, when)
 
     @callback
     def _stop_update_timer() -> None:
@@ -509,12 +529,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @callback
     def _reschedule_light_updates() -> None:
-        nonlocal cancel_update_timer
         _stop_update_timer()
-        interval = float(entry_state.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL))
-        cancel_update_timer = async_track_time_interval(
-            hass, _periodic_update, timedelta(seconds=interval)
+        interval = _update_interval()
+        _LOGGER.debug(
+            "Periodic Lights update schedule | entry_id=%s interval=%ss offset=%.1fs",
+            entry.entry_id, interval, update_offset(entry.entry_id, interval),
         )
+        _schedule_next_update(dt_util.utcnow())
 
     entry_state[ATTR_RESCHEDULE_LIGHT_UPDATES] = _reschedule_light_updates
     entry_state[ATTR_STOP_LIGHT_UPDATES] = _stop_update_timer

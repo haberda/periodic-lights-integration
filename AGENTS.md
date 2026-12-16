@@ -16,6 +16,8 @@ All integration code lives in `custom_components/periodic_lights/`:
 - `light_selection.py`: on/off-only filtering, `SelectionRules` (areas, labels,
   match mode, exclusions), and resolving an entry's lights. Shared by setup, the
   registry refresh, and the config flow. Older entries store a single `area_id`.
+- `update_schedule.py`: each setup's fixed offset within its update interval, from a
+  stable hash of the entry ID, and the next clock-aligned update time.
 - `light_control.py`: eligibility, per-light targets, batching, split commands,
   redundant-command suppression, and Layered Lights ownership.
 - `curve_math.py`, `solar_curve.py`, `curve_model.py`: shaping functions, solar
