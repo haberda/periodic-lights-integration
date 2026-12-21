@@ -91,3 +91,18 @@ async def test_late_report_away_from_the_target_is_an_override(hass, freezer):
     lamp.device_report(brightness=min(255, target["brightness"] + 60))
     await step(hass, freezer)
     assert overridden(entry) == [LIGHT]
+
+
+async def test_a_color_at_the_same_brightness_is_an_override(hass, freezer):
+    lamp, entry = await setup_room(hass, freezer)
+    target = await adapted(hass, freezer, lamp)
+    await step(hass, freezer, 12)
+    lamp.device_report(brightness=target["brightness"], kelvin=target["color_temp_kelvin"])
+    await step(hass, freezer)
+    assert overridden(entry) == []
+
+    lamp.device_color((0.15, 0.06))
+    await step(hass, freezer)
+    attributes = hass.states.get(LIGHT).attributes
+    assert attributes["color_mode"] == "xy" and attributes["color_temp_kelvin"] is None
+    assert overridden(entry) == [LIGHT]
