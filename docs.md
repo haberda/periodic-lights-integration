@@ -187,12 +187,27 @@ counted as a manual override.
 - Some lights report "on" first and their brightness in a second update. For those,
   the requested level arrives as an adjustment to a light that is already on, so it is
   kept and the light shows as manually overridden.
-- While the light settles (the transition time plus two seconds after it is adapted),
-  status reports from the light itself are not treated as manual adjustments. Lights
-  often report the level of the original turn-on when the transition ends. A change
-  made from Home Assistant by a user during that time is still a manual override. A
-  change made on the device itself during that time is not noticed, and the next
-  update may replace it.
+- From the moment the light turns on until it has settled (the transition time plus
+  two seconds after it is adapted), status reports from the light itself are not
+  treated as manual adjustments. Lights often report the level of the original turn-on
+  when the transition ends, and ZHA groups update again as each member answers. If no
+  adapting command follows, this stops after the turn-on delay plus five seconds. A
+  change made from Home Assistant by a user during that time is still a manual
+  override. A change made on the device itself during that time is not noticed, and
+  the next update may replace it.
+
+### Reports from the light that are not manual adjustments
+
+Some changes reported by a light, without a user, are never counted as overrides:
+
+- A brightness or color temperature appearing where the light had none, or
+  disappearing. A ZHA group has neither until its members report.
+- A value arriving within 2% brightness or 75 K of the last value Periodic Lights
+  sent, however late. ZHA holds member reports back during a transition and refreshes
+  afterwards, so the light reaching the target can be reported after the window above.
+
+A change made from Home Assistant by a user is a manual override even when it lands
+exactly on the target.
 
 If a light is marked as manually overridden and you don't know why, enable debug
 logging for `custom_components.periodic_lights`. Each detection logs a

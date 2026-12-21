@@ -50,12 +50,14 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DEFAULT_TRANSITION,
     DEFAULT_DEBOUNCE_DELAY,
+    TURN_ON_REPORT_GRACE,
     DEFAULT_SHAPING_PARAM,
     DEFAULT_SHAPING_FUNCTION,
     SIGNAL_REFRESH_ENTITIES,
     ATTR_LIGHT_ON_LISTENER,
     ATTR_OVERRIDDEN_LIGHTS,
     ATTR_TURN_ON_PENDING,
+    ATTR_TURN_ON_PENDING_UNTIL,
     ATTR_EXPECTED_CHANGES,
     ATTR_LAST_APPLIED,
     ATTR_CONTROLLED_LIGHTS,
@@ -161,7 +163,6 @@ def _get_color_fingerprint(state) -> tuple[Any, ...] | None:
 
 def _now_ts(hass: HomeAssistant) -> float:
     """Timestamp in seconds (UTC epoch is fine here)."""
-    from homeassistant.util import dt as dt_util
     return dt_util.utcnow().timestamp()
 
 
@@ -209,6 +210,49 @@ def _matches_expected(
         if abs(value - target) > abs(previous - target) + tolerance:
             return False
     return True
+
+
+def _is_device_report(
+    *, target: dict[str, Any], old_state, new_state,
+    brightness_enabled: bool, color_temp_enabled: bool,
+) -> bool:
+    """Recognize a report, without a user context, that only describes the light.
+
+    Each changed channel must either appear or disappear (a value to or from None), or
+    settle at the last target sent.
+
+    A ZHA group has no brightness or color temperature until its members report, and
+    can lose them while members drop out. A value appearing from None is the light
+    reporting its state, not a change away from anything we know.
+
+    Settling at the target has no time limit. Some lights, ZHA groups among them, hold
+    reports back during a transition and refresh afterwards, so the light arriving at
+    the target can be reported after the expected-change window. A report at the value
+    we last sent leaves the light where the next update would put it anyway, so there is
+    nothing to respect, however late it comes.
+
+    A report with a user context is still an override, even at the target: a person
+    chose that value, and the override rule for people does not depend on it.
+    """
+    context = getattr(new_state, "context", None)
+    if getattr(context, "user_id", None) is not None:
+        return False
+    checks = (
+        (brightness_enabled, "brightness_pct", _get_brightness_pct_from_state, 2),
+        (color_temp_enabled, "color_temp_kelvin", _get_kelvin_from_state, 75),
+    )
+    changed = False
+    for enabled, key, read, tolerance in checks:
+        previous, value = read(old_state), read(new_state)
+        if not enabled or previous == value:
+            continue
+        changed = True
+        if previous is None or value is None:
+            continue
+        wanted = target.get(key)
+        if wanted is None or abs(value - wanted) > tolerance:
+            return False
+    return changed
 
 
 def _light_name(hass: HomeAssistant, entity_id: str) -> str:
@@ -336,6 +380,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         last.pop(light_id, None)
 
         state.get(ATTR_TURN_ON_PENDING, set()).discard(light_id)
+        state.get(ATTR_TURN_ON_PENDING_UNTIL, {}).pop(light_id, None)
 
         if before:
             _notify_entry_state_changed()
@@ -388,13 +433,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         cancel_turn_on_update = None
         hass.async_create_task(async_update_lights_for_entry(hass, entry.entry_id, force=True))
 
+    def _turn_on_delay(state: dict[str, Any]) -> float:
+        try:
+            return max(0.0, float(state.get(CONF_DEBOUNCE_DELAY, DEFAULT_DEBOUNCE_DELAY)))
+        except (TypeError, ValueError):
+            return float(DEFAULT_DEBOUNCE_DELAY)
+
     @callback
     def _schedule_turn_on_update(state: dict[str, Any]) -> None:
         nonlocal cancel_turn_on_update
-        try:
-            delay = max(0.0, float(state.get(CONF_DEBOUNCE_DELAY, DEFAULT_DEBOUNCE_DELAY)))
-        except (TypeError, ValueError):
-            delay = float(DEFAULT_DEBOUNCE_DELAY)
+        delay = _turn_on_delay(state)
         if cancel_turn_on_update is not None:
             cancel_turn_on_update()
             cancel_turn_on_update = None
@@ -463,6 +511,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
             if state.get(ATTR_TRANSITION_ON_TURN_ON, True):
                 state.setdefault(ATTR_TURN_ON_PENDING, set()).add(entity_id)
+                # Bounded, so a light whose first update sends nothing (both
+                # channels off, or a failed command awaiting retry) is judged again.
+                state.setdefault(ATTR_TURN_ON_PENDING_UNTIL, {})[entity_id] = (
+                    _now_ts(hass) + _turn_on_delay(state) + TURN_ON_REPORT_GRACE
+                )
                 _schedule_turn_on_update(state)
 
             return
@@ -476,13 +529,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not (bri_changed or ct_changed):
             return
 
+        context = getattr(new_state, "context", None)
+        now = _now_ts(hass)
+        # Between turning on and the first adapting command there is nothing to
+        # compare against. Lights that report the turn-on in steps, such as ZHA
+        # groups as their members answer, send updates in this window. Only a
+        # person's change counts as an override here.
+        if (
+            getattr(context, "user_id", None) is None
+            and entity_id in state.get(ATTR_TURN_ON_PENDING, set())
+            and state.get(ATTR_TURN_ON_PENDING_UNTIL, {}).get(entity_id, 0) >= now
+        ):
+            return
+
         expected = state.get(ATTR_EXPECTED_CHANGES, {}).get(entity_id, {})
-        if expected.get("until", 0) >= _now_ts(hass) and _matches_expected(
+        if expected.get("until", 0) >= now and _matches_expected(
             expected=expected, old_state=old_state, new_state=new_state,
             brightness_enabled=brightness_enabled, color_temp_enabled=color_temp_enabled,
         ):
             return
-        context = getattr(new_state, "context", None)
+        # The last target sent: the expected entry, kept after its window, or the
+        # values cached after a successful command.
+        target = {**state.get(ATTR_LAST_APPLIED, {}).get(entity_id, {})}
+        for key in ("brightness_pct", "color_temp_kelvin"):
+            if expected.get(key) is not None:
+                target[key] = expected[key]
+        if _is_device_report(
+            target=target, old_state=old_state, new_state=new_state,
+            brightness_enabled=brightness_enabled, color_temp_enabled=color_temp_enabled,
+        ):
+            return
         _LOGGER.debug(
             "PL OVERRIDE DETECTED | entry_id=%s light=%s brightness_pct=%s->%s kelvin=%s->%s "
             "context_user=%s context_parent=%s expected=%s",
