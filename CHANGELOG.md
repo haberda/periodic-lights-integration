@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.2
+
+### Fixed
+
+- ZHA group lights were marked as manually overridden although nobody touched them.
+  Reports without a user are no longer overrides when they arrive between the light
+  turning on and its first adapting command, when a brightness or color temperature
+  appears or disappears, or when the light settles at the value last sent after the
+  transition window has passed. Changes made by a user are still overrides.
+
 ## 0.6.1
 
 ### Changed

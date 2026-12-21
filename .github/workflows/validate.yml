@@ -56,6 +56,8 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install Home Assistant test harness
-        run: pip install "pytest-homeassistant-custom-component==${{ matrix.harness }}"
+        # habluetooth 10 removed util.recover_adapter, which the harness patches in a
+        # fixture for every test. Remove the pin once a harness release supports it.
+        run: pip install "pytest-homeassistant-custom-component==${{ matrix.harness }}" "habluetooth<10"
       - name: Tests inside Home Assistant
         run: pytest --cov=custom_components.periodic_lights --cov-report=term-missing

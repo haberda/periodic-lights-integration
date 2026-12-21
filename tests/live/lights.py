@@ -62,12 +62,14 @@ class FakeLight(LightEntity):
             self._attr_color_temp_kelvin = kwargs[ATTR_COLOR_TEMP_KELVIN]
         self.async_write_ha_state()
 
-    def device_report(self, *, is_on=None, brightness=None):
+    def device_report(self, *, is_on=None, brightness=None, kelvin=None):
         """Push a state update from the device, outside any service call."""
         if is_on is not None:
             self._attr_is_on = is_on
         if brightness is not None:
             self._attr_brightness = brightness
+        if kelvin is not None:
+            self._attr_color_temp_kelvin = kelvin
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
