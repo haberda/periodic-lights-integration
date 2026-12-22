@@ -128,5 +128,53 @@ class MissingValueTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('light.test', self.data['overridden_lights'])
 
 
+class ColorModeTests(unittest.IsolatedAsyncioTestCase):
+    """A light in a color mode has no color temperature either, but it has reported."""
+
+    change = base.OverrideTests.change
+
+    async def asyncSetUp(self):
+        await base.OverrideTests.asyncSetUp(self)
+        # No active window; the last command sent was 40% at 3000 K.
+        self.data['pl_expected_changes'].clear()
+        self.data['pl_last_applied']['light.test'] = {'brightness_pct': 40, 'color_temp_kelvin': 3000}
+
+    def state(self, brightness, kelvin=3000, mode='color_temp', user=None):
+        return SimpleNamespace(
+            state='on', name='Test', context=SimpleNamespace(user_id=user),
+            attributes={'brightness': round(brightness * 255 / 100), 'color_temp_kelvin': kelvin,
+                        'color_mode': mode})
+
+    async def test_changing_to_a_color_is_an_override(self):
+        for mode in ('hs', 'xy', 'rgb', 'rgbw', 'rgbww'):
+            with self.subTest(mode=mode):
+                self.data['overridden_lights'].clear()
+                self.change(self.state(40), self.state(40, None, mode))
+                self.assertIn('light.test', self.data['overridden_lights'])
+
+    async def test_a_color_changing_to_white_away_from_the_target_is_an_override(self):
+        self.change(self.state(40, None, 'xy'), self.state(40, 5000))
+        self.assertIn('light.test', self.data['overridden_lights'])
+
+    async def test_a_color_changing_to_white_at_the_target_is_not_an_override(self):
+        # A late report of our own command.
+        self.change(self.state(40, None, 'xy'), self.state(40, 3010))
+        self.assertFalse(self.data['overridden_lights'])
+
+    async def test_a_temperature_appearing_without_a_color_mode_is_not_an_override(self):
+        # A ZHA group whose members have not reported has no color mode.
+        self.change(self.state(40, None, None), self.state(40, 5000))
+        self.assertFalse(self.data['overridden_lights'])
+
+    async def test_a_temperature_disappearing_with_the_color_mode_is_not_an_override(self):
+        self.change(self.state(40), self.state(40, None, None))
+        self.assertFalse(self.data['overridden_lights'])
+
+    async def test_a_color_is_ignored_when_color_temperature_control_is_off(self):
+        self.data['color_temp_enabled'] = False
+        self.change(self.state(40), self.state(40, None, 'xy'))
+        self.assertFalse(self.data['overridden_lights'])
+
+
 if __name__ == "__main__":
     unittest.main()

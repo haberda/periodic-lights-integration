@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.3
+
+### Fixed
+
+- Setting a light to a color without changing its brightness, for example from an
+  automation, is a manual override again. Since 0.6.2 it was ignored unless a user made
+  the change, and a later update could turn the light white. The same applies to a
+  light changing from a color to a different white.
+
 ## 0.6.2
 
 ### Fixed

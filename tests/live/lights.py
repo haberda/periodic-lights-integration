@@ -72,6 +72,13 @@ class FakeLight(LightEntity):
             self._attr_color_temp_kelvin = kelvin
         self.async_write_ha_state()
 
+    def device_color(self, xy):
+        """Report a color, as when an automation or remote sets one on the device."""
+        self._attr_supported_color_modes = {ColorMode.COLOR_TEMP, ColorMode.XY}
+        self._attr_color_mode = ColorMode.XY
+        self._attr_xy_color = xy
+        self.async_write_ha_state()
+
     async def async_turn_off(self, **kwargs):
         self._attr_is_on = False
         self.async_write_ha_state()

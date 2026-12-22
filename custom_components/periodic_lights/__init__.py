@@ -145,6 +145,14 @@ def _get_kelvin_from_state(state) -> int | None:
         return None
 
 
+_COLOR_MODES = frozenset({"hs", "xy", "rgb", "rgbw", "rgbww"})
+
+
+def _in_color_mode(state) -> bool:
+    """Return whether the light reports a color, and so has no color temperature."""
+    return state is not None and state.attributes.get("color_mode") in _COLOR_MODES
+
+
 def _get_color_fingerprint(state) -> tuple[Any, ...] | None:
     """Return a tuple fingerprint of color-related attributes."""
     if state is None:
@@ -218,12 +226,17 @@ def _is_device_report(
 ) -> bool:
     """Recognize a report, without a user context, that only describes the light.
 
-    Each changed channel must either appear or disappear (a value to or from None), or
-    settle at the last target sent.
+    Each changed channel must either appear or disappear (a value to or from None, other
+    than by changing to or from a color), or settle at the last target sent.
 
     A ZHA group has no brightness or color temperature until its members report, and
     can lose them while members drop out. A value appearing from None is the light
     reporting its state, not a change away from anything we know.
+
+    A light in a color mode has no color temperature either, but it has reported: the
+    color mode is set, where a group that has not reported has none. Changing to a color
+    is therefore a real change, and changing from a color to white is judged against the
+    target like any other value.
 
     Settling at the target has no time limit. Some lights, ZHA groups among them, hold
     reports back during a transition and refresh afterwards, so the light arriving at
@@ -247,7 +260,12 @@ def _is_device_report(
         if not enabled or previous == value:
             continue
         changed = True
-        if previous is None or value is None:
+        is_color_temp = key == "color_temp_kelvin"
+        if value is None:
+            if is_color_temp and _in_color_mode(new_state):
+                return False
+            continue
+        if previous is None and not (is_color_temp and _in_color_mode(old_state)):
             continue
         wanted = target.get(key)
         if wanted is None or abs(value - wanted) > tolerance:

@@ -201,7 +201,9 @@ counted as a manual override.
 Some changes reported by a light, without a user, are never counted as overrides:
 
 - A brightness or color temperature appearing where the light had none, or
-  disappearing. A ZHA group has neither until its members report.
+  disappearing. A ZHA group has neither until its members report. Changing to a color
+  is different: the light has no color temperature then, but the change counts as an
+  override, and so does changing from a color to a white away from the last value sent.
 - A value arriving within 2% brightness or 75 K of the last value Periodic Lights
   sent, however late. ZHA holds member reports back during a transition and refreshes
   afterwards, so the light reaching the target can be reported after the window above.
