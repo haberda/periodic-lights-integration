@@ -90,6 +90,8 @@ brand images are in `custom_components/periodic_lights/brand/`.
   so cancelling them never cancels the caller, which may be a user's script.
 - Send nothing while entities restore their values; a forced update requested then runs
   once all platforms are set up.
+- During a live preview, brightness targets stay at 1% or more. A light the preview
+  turned off could not be restored, because lights that are off are not adapted.
 - Do not advance last-command timestamps or extend expected-change windows for
   commands that were skipped.
 - Preserve Layered Lights group ownership across entries: suppress physical-member

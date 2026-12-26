@@ -313,7 +313,8 @@ Commands during a preview use a transition of at most one second and are at leas
 second apart after it finishes, so a fast run of slider changes sends the latest
 values rather than every step. The preview ends when you turn it off, pick another
 setup, or leave the page, and the lights go back to the setup's own values with its
-usual transition. Nothing is saved. One preview runs per setup: starting one in another
+usual transition. Nothing is saved. Where the panel shows a brightness of 0%, lights
+stay on at 1% during the preview, because lights that are off are not adapted. One preview runs per setup: starting one in another
 browser ends the first, and reloading the setup ends it too.
 
 ### Saving to a setup
@@ -484,8 +485,8 @@ The command values include bedtime and per-light ranges, and are `null` for a
 disabled control.
 
 Today uses the solar cycle live control uses, read from `sun.sun`. Other dates are
-calculated for Home Assistant's location. Days without a sunrise or sunset use 6:00 to
-18:00. Boost has no stored start, so a boost applies to every point before its end.
+calculated for Home Assistant's location. Days without a sunrise or sunset use six hours
+either side of solar noon. Boost has no stored start, so a boost applies to every point before its end.
 
 ```json
 {"id": 1, "type": "periodic_lights/simulate", "entry_id": "…", "date": "2026-12-21",
