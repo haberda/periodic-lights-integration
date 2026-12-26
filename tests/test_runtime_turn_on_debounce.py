@@ -72,7 +72,7 @@ class TurnOnDebounceTests(unittest.IsolatedAsyncioTestCase):
 
         timers[-1].fn()
         await self.settle()
-        self.update.assert_awaited_once_with(self.hass, 'entry', force=True)
+        self.update.assert_awaited_once_with(self.hass, 'entry', force=True, only=frozenset(LIGHTS))
 
     async def test_configured_delay_is_used(self):
         await self.setup_entry(debounce_delay=1.5)
@@ -84,7 +84,9 @@ class TurnOnDebounceTests(unittest.IsolatedAsyncioTestCase):
         self.turn_on('light.a')
         self.turn_on('light.b')
         await self.settle()
-        self.assertEqual(self.update.await_count, 2)
+        self.assertEqual(
+            [call.kwargs['only'] for call in self.update.await_args_list], [{'light.a'}, {'light.b'}]
+        )
         self.assertFalse(self.turn_on_timers())
 
     async def test_unload_cancels_pending_turn_on_update(self):

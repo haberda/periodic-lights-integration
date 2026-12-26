@@ -88,6 +88,7 @@ class _BasePeriodicNumber(PeriodicLightsEntity, RestoreEntity, NumberEntity):
     # The device carries the setup name; entity names must not repeat it.
     _attr_has_entity_name = True
     _attr_mode = NumberMode.BOX  # input field
+    _changes_targets = False  # whether a new value is sent to the lights right away
 
     def __init__(
         self,
@@ -150,6 +151,10 @@ class _BasePeriodicNumber(PeriodicLightsEntity, RestoreEntity, NumberEntity):
         self._attr_native_value = value
         self.async_write_ha_state()
         async_dispatcher_send(self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}")
+        if self._changes_targets:
+            self.hass.async_create_task(
+                async_update_lights_for_entry(self.hass, self._entry_id, force=True)
+            )
 
 
 class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity):
@@ -248,6 +253,9 @@ class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity
         self._own_settings()[self._key] = value
         self.async_write_ha_state()
         async_dispatcher_send(self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}")
+        self.hass.async_create_task(
+            async_update_lights_for_entry(self.hass, self._entry_id, force=True, only={self._light_id})
+        )
 
 
 # ---------- Global inputs (per setup) ----------
@@ -256,6 +264,7 @@ class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity
 class PeriodicLightsMinBrightnessNumber(_BasePeriodicNumber):
     """Input for minimum brightness (%)."""
 
+    _changes_targets = True
     _attr_native_unit_of_measurement = "%"
     _attr_native_min_value = 0.0
     _attr_native_max_value = 100.0
@@ -275,6 +284,7 @@ class PeriodicLightsMinBrightnessNumber(_BasePeriodicNumber):
 class PeriodicLightsMaxBrightnessNumber(_BasePeriodicNumber):
     """Input for maximum brightness (%)."""
 
+    _changes_targets = True
     _attr_native_unit_of_measurement = "%"
     _attr_native_min_value = 0.0
     _attr_native_max_value = 100.0
@@ -294,6 +304,7 @@ class PeriodicLightsMaxBrightnessNumber(_BasePeriodicNumber):
 class PeriodicLightsMinKelvinNumber(_BasePeriodicNumber):
     """Input for minimum color temperature (K)."""
 
+    _changes_targets = True
     _attr_native_unit_of_measurement = "K"
     _attr_native_min_value = 1500.0
     _attr_native_max_value = 6500.0
@@ -313,6 +324,7 @@ class PeriodicLightsMinKelvinNumber(_BasePeriodicNumber):
 class PeriodicLightsMaxKelvinNumber(_BasePeriodicNumber):
     """Input for maximum color temperature (K)."""
 
+    _changes_targets = True
     _attr_native_unit_of_measurement = "K"
     _attr_native_min_value = 1500.0
     _attr_native_max_value = 6500.0
@@ -370,6 +382,7 @@ class PeriodicLightsTransitionNumber(_BasePeriodicNumber):
 class PeriodicLightsShapingParamNumber(_BasePeriodicNumber):
     """Input for curve shaping parameter (dimensionless)."""
 
+    _changes_targets = True
     _attr_native_min_value = 0.1
     _attr_native_max_value = 5.0
     _attr_native_step = 0.1
@@ -382,14 +395,6 @@ class PeriodicLightsShapingParamNumber(_BasePeriodicNumber):
             ATTR_SHAPING_PARAM,
             "Shaping parameter",
             "shaping_param",
-        )
-
-    async def async_set_native_value(self, value: float) -> None:
-        """Update shaping parameter and immediately re-shape lights & sensors."""
-        await super().async_set_native_value(value)
-        # Force lights + sensors to update with the new shaping
-        self.hass.async_create_task(
-            async_update_lights_for_entry(self.hass, self._entry_id, force=True)
         )
 
 

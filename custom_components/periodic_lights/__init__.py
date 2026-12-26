@@ -408,14 +408,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # ---- Coalesce turn-on updates ----
     # A scene can switch on many lights at once. Each turn-on would otherwise
-    # start its own forced update for every light in the setup.
+    # start its own forced update. The setup's other lights are already adapted.
     cancel_turn_on_update = None
+    turned_on: set[str] = set()
 
     @callback
     def _run_turn_on_update(_now=None) -> None:
         nonlocal cancel_turn_on_update
         cancel_turn_on_update = None
-        hass.async_create_task(async_update_lights_for_entry(hass, entry.entry_id, force=True))
+        lights = frozenset(turned_on)
+        turned_on.clear()
+        hass.async_create_task(
+            async_update_lights_for_entry(hass, entry.entry_id, force=True, only=lights)
+        )
 
     def _turn_on_delay(state: dict[str, Any]) -> float:
         try:
@@ -536,6 +541,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
             if adapt_now:
                 state.setdefault(ATTR_TURN_ON_PENDING, set()).add(entity_id)
+                turned_on.add(entity_id)
                 _schedule_turn_on_update(state)
 
             return
