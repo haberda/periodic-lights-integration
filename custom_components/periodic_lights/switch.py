@@ -8,11 +8,12 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_OVERRIDDEN_LIGHTS,
+    ATTR_OVERRIDE_VALUES,
     ATTR_EXPECTED_CHANGES,
     ATTR_LAST_APPLIED,
     ATTR_CONTROLLED_LIGHTS,
@@ -33,6 +34,7 @@ from .entity import PeriodicLightsEntity
 from .boost import boost_active, boost_end
 from .boost_control import async_start_boost, async_stop_boost
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates
+from .light_state import NO_STATE, has_values, light_values
 
 from .temperature_entities import TemperatureCurveSwitch
 
@@ -168,8 +170,39 @@ class PeriodicLightsMasterSwitch(_BasePeriodicSwitch):
         data = get_entry_data(self.hass, self._entry_id)
         if data is not None:
             data[ATTR_ENABLED] = self._is_on
+            if self._is_on:
+                self._restore_overrides(data, await self.async_get_last_extra_data())
 
         self.async_write_ha_state()
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Store the overridden lights and their values, for a reload or restart."""
+        data = self.entry_data
+        dropped = data.get(ATTR_OVERRIDE_VALUES, {})
+        overrides = {}
+        for light_id in data.get(ATTR_OVERRIDDEN_LIGHTS, set()):
+            state = self.hass.states.get(light_id)
+            on = state is not None and state.state == "on"
+            overrides[light_id] = light_values(state) if on else dropped.get(light_id)
+        return RestoredExtraData({"overrides": overrides})
+
+    @callback
+    def _restore_overrides(self, data: dict[str, Any], stored: ExtraStoredData | None) -> None:
+        """Keep the override of each light that is still as it was left.
+
+        A light with no state yet, as at startup, is judged when its state arrives.
+        """
+        saved = (stored.as_dict().get("overrides") if stored is not None else None) or {}
+        for light_id, values in saved.items():
+            if light_id not in (data.get(CONF_LIGHTS) or []):
+                continue
+            state = self.hass.states.get(light_id)
+            if state is None or state.state in NO_STATE:
+                data.setdefault(ATTR_OVERRIDE_VALUES, {})[light_id] = values
+            elif state.state != "on" or not has_values(state, values):
+                continue
+            data.setdefault(ATTR_OVERRIDDEN_LIGHTS, set()).add(light_id)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._is_on = True

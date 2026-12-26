@@ -4,6 +4,7 @@ import asyncio
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
+    ATTR_HS_COLOR,
     ColorMode,
     LightEntity,
     LightEntityFeature,
@@ -81,6 +82,23 @@ class FakeLight(LightEntity):
 
     async def async_turn_off(self, **kwargs):
         self._attr_is_on = False
+        self.async_write_ha_state()
+
+
+class ColorLight(FakeLight):
+    """A light with only a color mode: Home Assistant sends it whites as colors."""
+
+    _attr_supported_color_modes = {ColorMode.HS}
+    _attr_color_mode = ColorMode.HS
+    _attr_hs_color = (30, 50)
+
+    async def async_turn_on(self, **kwargs):
+        self._attr_hs_color = kwargs.get(ATTR_HS_COLOR, self._attr_hs_color)
+        await super().async_turn_on(**kwargs)
+
+    def report_color(self, hs_color):
+        """Push a color from the device, outside any service call."""
+        self._attr_hs_color = hs_color
         self.async_write_ha_state()
 
 
