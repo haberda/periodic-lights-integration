@@ -1,5 +1,5 @@
 """The periodic_lights/simulate WebSocket command inside a real Home Assistant."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from homeassistant.setup import async_setup_component
@@ -84,11 +84,13 @@ async def test_sun_times_follow_the_date_and_location(hass, loaded, hass_ws_clie
     assert datetime.fromisoformat(summer["sunset"]).time() > datetime.fromisoformat(winter["sunset"]).time()
     assert datetime.fromisoformat(summer["sunset"]).date().isoformat() == SUMMER
 
-    # Without a sunrise, as near the pole in June, use 6:00 to 18:00 as live control does.
+    # Without a sunrise, as near the pole in June, use six hours either side of solar noon.
     hass.config.latitude = 85
     polar = (await simulate(hass, hass_ws_client, date=SUMMER))["result"]["sun"]
-    assert datetime.fromisoformat(polar["sunrise"]).strftime("%H:%M") == "06:00"
-    assert datetime.fromisoformat(polar["sunset"]).strftime("%H:%M") == "18:00"
+    rise, midday, sunset = (datetime.fromisoformat(polar[key]) for key in ("sunrise", "midday", "sunset"))
+    assert midday - rise == sunset - midday == timedelta(hours=6)
+    # Solar noon depends on the longitude, not the latitude.
+    assert abs(midday - datetime.fromisoformat(summer["midday"])) < timedelta(minutes=2)
 
 
 async def test_today_uses_the_cycle_live_control_uses(hass, loaded, hass_ws_client):

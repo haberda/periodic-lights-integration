@@ -367,6 +367,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     @callback
     def _mark_control_for_light_once(state: dict[str, Any], light_id: str) -> None:
+        # A disabled setup controls nothing. Enabling it logs the lights that are on.
+        if not state.get(ATTR_ENABLED, True):
+            _notify_entry_state_changed()
+            return
         controlled: set[str] = state.get(ATTR_CONTROLLED_LIGHTS)
         if controlled is None or not isinstance(controlled, set):
             controlled = set()

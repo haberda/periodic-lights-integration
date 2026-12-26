@@ -343,7 +343,8 @@ function solarDay() {
   let off = 0;
   try { off = tzOffsetMin(S.tz, y, m, d); } catch (e) { off = 0; }
   if (s.polar) {
-    return { polar: s.polar, rise: 360, set: 1080, mid: 720, night: 0 };
+    const mid = s.noon + off;
+    return { polar: s.polar, rise: mid - 360, set: mid + 360, mid, night: mid + 720 };
   }
   const rise = s.rise + off, set = s.set + off;
   const mid = (rise + set) / 2;
@@ -553,7 +554,7 @@ function render() {
     `<span>Sunrise <b>${fmt(SUN.rise)}</b></span><span>Midday <b>${fmt(SUN.mid)}</b></span><span>Sunset <b>${fmt(SUN.set)}</b></span><span>Night midpoint <b>${fmt(SUN.night)}</b></span><span>Day length <b>${fmt(SUN.set - SUN.rise).replace(":", " h ")} min</b></span>`;
   const w = $("polar");
   w.hidden = !SUN.polar;
-  if (SUN.polar) w.textContent = `No ${SUN.polar === "night" ? "sunrise" : "sunset"} on this date (polar ${SUN.polar}). The simulator uses a 06:00–18:00 day, the integration's fallback when sun times are missing; the real integration follows sun.sun's next rising and setting.`;
+  if (SUN.polar) w.textContent = `No ${SUN.polar === "night" ? "sunrise" : "sunset"} on this date (polar ${SUN.polar}). The curve is centered on solar noon.`;
   drawShapes();
   renderCursor();
   saveHash();

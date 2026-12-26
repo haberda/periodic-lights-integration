@@ -6,6 +6,9 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.periodic_lights.const import DOMAIN
 
+from .lights import FakeLight
+from .test_manual_turn_on import step
+from .test_override_lifetime import setup_room
 from .test_setup import make_entry, setup
 
 PREVIEW = {"max_brightness": 20, "min_brightness": 20, "min_kelvin": 2200, "max_kelvin": 2200}
@@ -112,3 +115,28 @@ async def test_requires_an_administrator_and_a_loaded_setup(hass, house, hass_ws
     assert (await admin.receive_json())["error"]["code"] == "not_found"
     await admin.send_json({"id": 2, "type": f"{DOMAIN}/live_preview", "entry_id": entry.entry_id, "settings": {"bogus": 1}})
     assert (await admin.receive_json())["error"]["code"] == "invalid_format"
+
+
+async def test_a_preview_at_zero_dims_lights_without_turning_them_off(hass, freezer, hass_ws_client):
+    """A light that is off is left alone, so the end of the preview could not restore it."""
+    lamp = FakeLight("lamp")
+    lamp._attr_is_on, lamp._attr_brightness = True, 204
+    entry = await setup_room(hass, freezer, lamp, min_brightness=80, max_brightness=80)
+    client = await hass_ws_client(hass)
+
+    await start(hass, client, entry, {**PREVIEW, "min_brightness": 0, "max_brightness": 0})
+    assert hass.states.get("light.lamp").state == "on"
+    assert hass.states.get("light.lamp").attributes["brightness"] == 3
+    assert hass.states.get("sensor.room_lamp_adaptation").attributes["target_brightness_pct"] == 1
+
+    await client.send_json({"id": 2, "type": "unsubscribe_events", "subscription": 1})
+    assert (await client.receive_json())["success"]
+    await step(hass, freezer, 5)
+    assert hass.states.get("light.lamp").attributes["brightness"] == 204
+
+    # Outside a preview, a setup at 0% still turns its lights off.
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.room_minimum_brightness", "value": 0}, blocking=True)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.room_bedtime"}, blocking=True)
+    await step(hass, freezer)
+    assert hass.states.get("light.lamp").state == "off"

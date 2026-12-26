@@ -243,6 +243,10 @@ def light_targets(
         brightness = round(max(0, min(100, map_pct_to_range(
             pct, value(CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS), value(CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS)
         ))))
+        # A light that is off is not adapted, so a preview that turned one off could
+        # not turn it back on.
+        if data.get(ATTR_LIVE_PREVIEW_SETTINGS) is not None:
+            brightness = max(1, brightness)
     if data.get(ATTR_COLOR_TEMP_ENABLED, True):
         target = map_pct_to_range(temperature_pct, value(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN), value(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN))
         if target > 0:

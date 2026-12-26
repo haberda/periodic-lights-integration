@@ -18,8 +18,24 @@ class SolarCycle:
     night_midpoint: datetime
 
 
-def _cycle_from(sunrise: datetime, sunset: datetime) -> SolarCycle:
-    """Derive midday and the night midpoint from one day's sunrise and sunset."""
+_DAY = timedelta(days=1)
+
+
+def _cycle_from(sunrise: datetime, sunset: datetime, noon: datetime | None = None) -> SolarCycle:
+    """Derive midday and the night midpoint from one day's sunrise and sunset.
+
+    Where the sun is about to stay down or up for weeks, the next sunrise and sunset
+    are that far apart, and the point halfway between them can be midnight. The nearer
+    one is today's; the other is then placed opposite it around solar noon.
+    """
+    if noon is not None and abs(sunset - sunrise) > _DAY:
+        if sunset < sunrise:
+            noon = sunset - (sunset - noon) % _DAY
+            sunrise = noon - (sunset - noon)
+        else:
+            noon = sunrise + (noon - sunrise) % _DAY
+            sunset = noon + (noon - sunrise)
+
     # If sunrise > sunset, sunrise is probably tomorrow; shift it back a day.
     if sunrise > sunset:
         sunrise = sunrise - timedelta(days=1)
@@ -36,15 +52,11 @@ def _cycle_from(sunrise: datetime, sunset: datetime) -> SolarCycle:
     )
 
 
-def _fallback_for_day(day_start: datetime) -> SolarCycle:
-    """A 6:00 to 18:00 'sun' for the local day starting at day_start."""
-    return _cycle_from(day_start + timedelta(hours=6), day_start + timedelta(hours=18))
-
-
 def _fallback_cycle(hass: HomeAssistant) -> SolarCycle:
     """Fallback 6–18 'sun' if the sun integration is missing."""
     now_local = dt_util.as_local(dt_util.utcnow())
-    return _fallback_for_day(now_local.replace(hour=0, minute=0, second=0, microsecond=0))
+    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    return _cycle_from(day_start + timedelta(hours=6), day_start + timedelta(hours=18))
 
 
 def _get_solar_cycle(hass: HomeAssistant) -> SolarCycle:
@@ -73,15 +85,18 @@ def _get_solar_cycle(hass: HomeAssistant) -> SolarCycle:
     if sunrise is None or sunset is None:
         return _fallback_cycle(hass)
 
-    return _cycle_from(sunrise, sunset)
+    noon = attrs.get("next_noon")
+    if isinstance(noon, str):
+        noon = dt_util.parse_datetime(noon)
+    return _cycle_from(sunrise, sunset, noon)
 
 
 def solar_cycle_for_date(hass: HomeAssistant, day: date) -> SolarCycle:
     """Return the solar cycle for a local date at Home Assistant's location.
 
     Today uses the cycle live control uses, so a simulated today matches the lights.
-    Other dates are calculated, and fall back to 6:00 to 18:00 on days without
-    a sunrise or sunset, as live control does when the sun is unavailable.
+    Other dates are calculated. Days without a sunrise or sunset get one six hours
+    either side of solar noon, which live control's curve is also centered on then.
     """
     if day == dt_util.now().date():
         return _get_solar_cycle(hass)
@@ -93,7 +108,8 @@ def solar_cycle_for_date(hass: HomeAssistant, day: date) -> SolarCycle:
         sunrise = astral.sun.sunrise(observer, day, tzinfo=day_start.tzinfo)
         sunset = astral.sun.sunset(observer, day, tzinfo=day_start.tzinfo)
     except ValueError:
-        return _fallback_for_day(day_start)
+        noon = astral.sun.noon(observer, day, tzinfo=day_start.tzinfo)
+        return _cycle_from(noon - timedelta(hours=6), noon + timedelta(hours=6))
     return _cycle_from(sunrise, sunset)
 
 
