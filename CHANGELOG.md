@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.6
+
+### Fixed
+
+- With **Transition when light turns on** off, a light turned on at a chosen brightness
+  or color keeps it until it is turned off. Before, the next periodic update replaced it.
+- With that switch off, turning on a light that reports in steps, such as a ZHA group,
+  from a dashboard no longer marks it as manually overridden.
+
 ## 0.6.5
 
 ### Fixed
