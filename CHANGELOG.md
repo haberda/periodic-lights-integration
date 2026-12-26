@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.4
+
+### Changed
+
+- A light that reports "on" first and its brightness a moment later is now adapted when
+  a user turns it on at a chosen level, as other lights already were. Before, it kept
+  that level and showed as manually overridden.
+
+### Fixed
+
+- Turning on a ZHA group, or another light that reports in steps, from a dashboard no
+  longer marks it as manually overridden.
+- Choosing a color on a light that only has color modes is now a manual override.
+  Before, a later update replaced the color.
+- Manual overrides survive a light becoming unavailable for a while, a reload of the
+  setup, and a restart, as long as the light comes back as it was left.
+- A light that never answers a command no longer stops the setup's periodic updates.
+
 ## 0.6.3
 
 ### Fixed
