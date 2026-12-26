@@ -96,7 +96,7 @@ class AreaRegistryRefreshTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_entry_without_area_does_not_watch_registries(self):
         await self.setup_entry({'name': 'Test', 'manual_lights': ['light.a']})
-        self.assertFalse(self.bus_listeners)
+        self.assertEqual(set(self.bus_listeners), {'call_service'})
 
     async def test_unload_cancels_pending_registry_refresh(self):
         await self.setup_entry({'name': 'Test', 'area_id': 'kitchen'})

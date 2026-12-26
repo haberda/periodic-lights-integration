@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.components import logbook
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -59,6 +60,7 @@ from .const import (
     ATTR_RESTORING,
     ATTR_UPDATE_HELD,
     ATTR_TURN_ON_PENDING,
+    ATTR_CHOSEN_LEVELS,
     ATTR_TURN_ON_CONTEXT,
     ATTR_TURN_ON_PENDING_UNTIL,
     ATTR_OVERRIDE_VALUES,
@@ -99,6 +101,7 @@ from .light_state import brightness_pct as _get_brightness_pct_from_state
 from .light_state import color_temp_kelvin as _get_kelvin_from_state
 from .live_preview import end_live_preview_on_unload
 from .panel import async_register_panel
+from .turn_on_level import ChosenLevels
 from .update_schedule import next_update_time, update_offset
 from .websocket import async_register_websocket_commands
 
@@ -439,6 +442,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(_cancel_turn_on_update)
 
     @callback
+    def _level_was_chosen(state: dict[str, Any], light_id: str, new_state) -> bool:
+        """Whether the action behind this state asked for a level the setup would change."""
+        return bool(state.get(ATTR_ENABLED, True)) and state[ATTR_CHOSEN_LEVELS].chosen_for(
+            getattr(new_state, "context", None), light_id,
+            brightness=bool(state.get(ATTR_BRIGHTNESS_ENABLED, True)),
+            color=bool(state.get(ATTR_COLOR_TEMP_ENABLED, True)),
+        )
+
+    @callback
     def _handle_light_state_change(event) -> None:
         """Handle on/off events and continuously detect manual adjustments."""
         entity_id: str | None = event.data.get("entity_id")
@@ -504,18 +516,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Light turned on - take control
         if new_on and not old_on:
             _clear_override_for_light(state, entity_id)
+            adapt_now = state.get(ATTR_TRANSITION_ON_TURN_ON, True)
+            if not adapt_now and _level_was_chosen(state, entity_id, new_state):
+                _mark_overridden(state, entity_id)
+                return
             _mark_control_for_light_once(state, entity_id)
 
-            if state.get(ATTR_TRANSITION_ON_TURN_ON, True):
+            # Bounded, so a light whose first update sends nothing (both
+            # channels off, or a failed command awaiting retry) is judged again.
+            state.setdefault(ATTR_TURN_ON_PENDING_UNTIL, {})[entity_id] = (
+                _now_ts(hass) + _turn_on_delay(state) + TURN_ON_REPORT_GRACE
+            )
+            state.setdefault(ATTR_TURN_ON_CONTEXT, {})[entity_id] = getattr(
+                getattr(new_state, "context", None), "id", None
+            )
+            if adapt_now:
                 state.setdefault(ATTR_TURN_ON_PENDING, set()).add(entity_id)
-                # Bounded, so a light whose first update sends nothing (both
-                # channels off, or a failed command awaiting retry) is judged again.
-                state.setdefault(ATTR_TURN_ON_PENDING_UNTIL, {})[entity_id] = (
-                    _now_ts(hass) + _turn_on_delay(state) + TURN_ON_REPORT_GRACE
-                )
-                state.setdefault(ATTR_TURN_ON_CONTEXT, {})[entity_id] = getattr(
-                    getattr(new_state, "context", None), "id", None
-                )
                 _schedule_turn_on_update(state)
 
             return
@@ -544,7 +560,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if (
             (getattr(context, "user_id", None) is None or from_turn_on)
-            and entity_id in state.get(ATTR_TURN_ON_PENDING, set())
+            and (
+                entity_id in state.get(ATTR_TURN_ON_PENDING, set())
+                # Not adapted right away, so a level chosen by now is one to keep.
+                or (
+                    not state.get(ATTR_TRANSITION_ON_TURN_ON, True)
+                    and not _level_was_chosen(state, entity_id, new_state)
+                )
+            )
             and state.get(ATTR_TURN_ON_PENDING_UNTIL, {}).get(entity_id, 0) >= now
         ):
             return
@@ -575,6 +598,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             getattr(context, "user_id", None), getattr(context, "parent_id", None), expected or None,
         )
         _mark_overridden(state, entity_id)
+
+    levels = entry_state[ATTR_CHOSEN_LEVELS] = ChosenLevels()
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CALL_SERVICE, levels.handle_call))
 
     # One listener remains active throughout updates and transitions.
     if effective_lights:

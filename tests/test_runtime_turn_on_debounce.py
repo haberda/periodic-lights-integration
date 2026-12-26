@@ -39,6 +39,7 @@ class TurnOnDebounceTests(unittest.IsolatedAsyncioTestCase):
         self.hass = SimpleNamespace(
             state='running',
             states=SimpleNamespace(get=lambda eid: None),
+            bus=SimpleNamespace(async_listen=lambda event, fn: lambda: None),
             config_entries=FakeConfigEntries(async_forward_entry_setups=AsyncMock()),
             async_create_task=lambda coro: self.tasks.append(asyncio.ensure_future(coro)),
         )

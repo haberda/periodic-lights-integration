@@ -14,6 +14,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ATTR_APPLYING_SETTINGS,
+    ATTR_CHOSEN_LEVELS,
+    ATTR_TURN_ON_PENDING_UNTIL,
     ATTR_TURN_ON_PENDING,
     ATTR_FAILED_LIGHTS,
     COMMAND_TIMEOUT,
@@ -165,6 +167,10 @@ def _record_expected_change(
         settling = bool(previous.get("settling")) or bool(pending and lid in pending)
         if pending:
             pending.discard(lid)
+        elif lid in entry_data.get(ATTR_TURN_ON_PENDING_UNTIL, {}):
+            # Turned on with "transition when light turns on" off; our command ends the
+            # wait for the rest of the turn-on's reports.
+            entry_data[ATTR_TURN_ON_PENDING_UNTIL].pop(lid)
         expected_map[lid] = {
             "start_brightness_pct": round(brightness / 255 * 100) if brightness is not None else None,
             "start_kelvin": round(kelvin_now) if kelvin_now is not None else None,
@@ -391,6 +397,9 @@ async def _async_update_lights_for_entry(
         if not eligible:
             return
         svc_data = {"entity_id": eligible, **data}
+        context = Context()
+        if (levels := entry_data.get(ATTR_CHOSEN_LEVELS)) is not None:
+            levels.ignore(context)
         _record_expected_change(
             entry_data, hass=hass, light_ids=eligible,
             brightness_pct=data.get("brightness_pct"), kelvin=data.get("color_temp_kelvin"),
@@ -401,7 +410,7 @@ async def _async_update_lights_for_entry(
             # Cache only successful service executions, so failures can be retried.
             # A light that never answers must not hold up the setup's later updates.
             async with asyncio.timeout(float(data.get("transition", 0)) + COMMAND_TIMEOUT):
-                await hass.services.async_call("light", service, svc_data, blocking=True, context=Context())
+                await hass.services.async_call("light", service, svc_data, blocking=True, context=context)
         except BaseException as err:
             for lid in eligible:
                 if entry_data.get(ATTR_EXPECTED_CHANGES, {}).get(lid) is expected[lid]:

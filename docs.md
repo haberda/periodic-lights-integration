@@ -186,9 +186,13 @@ automation, is treated the same way: the light comes on and is then adapted. It 
 counted as a manual override.
 
 - To keep the level you asked for, turn **Transition When Light Turns On** off, or
-  adjust the light after it is on. An adjustment to a light that is already on is a
-  manual override, and the light keeps it until it is turned off or you use **Clear
-  overrides and update**.
+  adjust the light after it is on. With the switch off, a turn-on that asks for a
+  brightness or color is a manual override from the start, whether it comes from a
+  person, an automation, a scene, or a light group. A turn-on that asks for neither is
+  adapted at the next periodic update. A choice the setup does not control, such as a
+  color when **Color temp updates** is off, does not count.
+- An adjustment to a light that is already on is a manual override. The light keeps an
+  override until it is turned off or you use **Clear overrides and update**.
 - Some lights, ZHA groups among them, report "on" first and their brightness in a
   second update. That update belongs to the same turn-on, so these lights are adapted
   too.
