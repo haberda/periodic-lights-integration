@@ -393,8 +393,13 @@ changed, no command is sent. Split updates also skip unchanged channels and do n
 wait for a brightness transition when only temperature needs updating.
 
 Forced updates (including the clear-overrides button) still resend current targets.
-A forced update replaces one still under way, so the rest of a split update is not sent
-after newer values.
+A forced update replaces one still under way for the same lights, so the rest of a split
+update is not sent after newer values.
+
+Changing a brightness or color temperature range updates the setup's lights right away,
+and changing a per-light limit updates that light. As with periodic updates, a target of
+0% turns a light off, and it stays off until something turns it on. When a light turns
+on, only that light is updated.
 The cache is runtime-only and is cleared by the existing off/on, unavailable,
 disable, and clear-overrides handling. Failed service calls are retried on a later
 update. A light that has not answered 30 seconds after its transition should have ended

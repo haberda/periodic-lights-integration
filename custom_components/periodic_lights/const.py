@@ -45,8 +45,8 @@ ATTR_LAST_APPLIED = "pl_last_applied"  # dict[light_id, dict[str, Any]]
 ATTR_LAST_COMMAND_SENT = "pl_last_command_sent"  # dict[light_id, dict[str, Any]]
 ATTR_CONTROLLED_LIGHTS = "pl_controlled_lights"  # set[str], logbook gating
 ATTR_OVERRIDE_DETECTION_READY = "pl_override_detection_ready"  # bool
-ATTR_UPDATE_TASKS = "pl_update_tasks"  # set[asyncio.Task]
-ATTR_UPDATE_GENERATION = "pl_update_generation"  # int, raised by each forced update
+ATTR_UPDATE_TASKS = "pl_update_tasks"  # dict[asyncio.Task, set of light IDs it updates]
+ATTR_UPDATE_GENERATION = "pl_update_generation"  # dict[light_id, int], raised by each forced update
 # Set while the entities restore their values; a forced update asked for meanwhile is
 # noted in ATTR_UPDATE_HELD and sent once they have.
 ATTR_RESTORING = "pl_restoring"

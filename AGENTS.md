@@ -86,7 +86,8 @@ brand images are in `custom_components/periodic_lights/brand/`.
   cache. Cache only successful service execution, preserve retries after failures,
   and invalidate cached values when the control session changes. A completed service
   call is not proof that the physical bulb applied the command.
-- A forced update supersedes any update still under way. Updates run in their own tasks,
+- A forced update supersedes any update still under way, but only for the lights it
+  covers: a turn-on updates just the lights that turned on. Updates run in their own tasks,
   so cancelling them never cancels the caller, which may be a user's script.
 - Send nothing while entities restore their values; a forced update requested then runs
   once all platforms are set up.

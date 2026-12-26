@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 import logging
 from typing import Any
 
@@ -263,9 +264,11 @@ def cancel_pending_light_updates(entry_data: dict[str, Any]) -> None:
 
 
 async def async_update_lights_for_entry(
-    hass: HomeAssistant, entry_id: str, *, force: bool = False,
+    hass: HomeAssistant, entry_id: str, *, force: bool = False, only: Collection[str] | None = None,
 ) -> None:
     """Update the lights in a task of its own, which disabling or unloading can cancel.
+
+    With only, the setup's other lights and any update they are part of are left alone.
 
     The caller may be someone's script, waiting for a button press to finish. It must
     not be cancelled along with the update, so it only waits for the task.
@@ -280,21 +283,26 @@ async def async_update_lights_for_entry(
         if force:
             entry_data[ATTR_UPDATE_HELD] = True
         return
-    tasks = entry_data.setdefault(ATTR_UPDATE_TASKS, set())
-    # A long split transition must finish before another periodic update starts.
+    lights = set(entry_data.get(CONF_LIGHTS) or ())
+    if only is not None:
+        lights &= set(only)
+    tasks: dict[asyncio.Task, set[str]] = entry_data.setdefault(ATTR_UPDATE_TASKS, {})
+    # A long split transition must finish before a periodic update reaches its lights.
     if tasks and not force:
-        return
+        lights -= set().union(*tasks.values())
+        if not lights:
+            return
     task = asyncio.create_task(
-        _async_run_update(hass, entry_id, force=force), name=f"{DOMAIN} update {entry_id}"
+        _async_run_update(hass, entry_id, lights, force=force), name=f"{DOMAIN} update {entry_id}"
     )
-    tasks.add(task)
-    task.add_done_callback(tasks.discard)
+    tasks[task] = lights
+    task.add_done_callback(lambda done: tasks.pop(done, None))
     await asyncio.wait({task})
 
 
-async def _async_run_update(hass: HomeAssistant, entry_id: str, *, force: bool) -> None:
+async def _async_run_update(hass: HomeAssistant, entry_id: str, lights: set[str], *, force: bool) -> None:
     try:
-        await _async_update_lights_for_entry(hass, entry_id, force=force)
+        await _async_update_lights_for_entry(hass, entry_id, lights, force=force)
     except Exception:
         # Nothing reads this task's result; log with context. CancelledError is not
         # an Exception, so unload and shutdown still cancel the update.
@@ -304,10 +312,11 @@ async def _async_run_update(hass: HomeAssistant, entry_id: str, *, force: bool) 
 async def _async_update_lights_for_entry(
     hass: HomeAssistant,
     entry_id: str,
+    only: set[str],
     *,
     force: bool = False,
 ) -> None:
-    """Apply current settings to all configured lights for this entry."""
+    """Apply current settings to these lights of the entry."""
     entry_data: dict[str, Any] | None = get_entry_data(hass, entry_id)
     if not entry_data:
         if force:
@@ -320,17 +329,19 @@ async def _async_update_lights_for_entry(
     if not entry_data.get(ATTR_ENABLED, True):
         return
 
-    lights: list[str] = entry_data.get(CONF_LIGHTS, []) or []
+    lights = [light_id for light_id in entry_data.get(CONF_LIGHTS) or [] if light_id in only]
     if not lights:
         return
 
     now = dt_util.utcnow()
-    # A forced update covers every light with current targets, so it replaces any update
-    # still under way. Without this, a split update waiting out its brightness step
-    # would send its older color temperature after the newer one.
+    # A forced update sends its lights their current targets, so for them it replaces any
+    # update still under way. Without this, a split update waiting out its brightness
+    # step would send its older color temperature after the newer one.
+    generations: dict[str, int] = entry_data.setdefault(ATTR_UPDATE_GENERATION, {})
     if force:
-        entry_data[ATTR_UPDATE_GENERATION] = entry_data.get(ATTR_UPDATE_GENERATION, 0) + 1
-    generation = entry_data.get(ATTR_UPDATE_GENERATION, 0)
+        for light_id in lights:
+            generations[light_id] = generations.get(light_id, 0) + 1
+    started = {light_id: generations.get(light_id, 0) for light_id in lights}
 
     transition = float(entry_data.get(CONF_TRANSITION, DEFAULT_TRANSITION))
     if entry_data.get(ATTR_LIVE_PREVIEW_SETTINGS) is not None:
@@ -385,8 +396,6 @@ async def _async_update_lights_for_entry(
         current = get_entry_data(hass, entry_id)
         if current is not entry_data or not current.get(ATTR_ENABLED, True):
             return
-        if current.get(ATTR_UPDATE_GENERATION, 0) != generation:
-            return
         if "color_temp_kelvin" in data and not current.get(ATTR_COLOR_TEMP_ENABLED, True):
             data = {key: value for key, value in data.items() if key != "color_temp_kelvin"}
         if "brightness_pct" in data and not current.get(ATTR_BRIGHTNESS_ENABLED, True):
@@ -396,6 +405,7 @@ async def _async_update_lights_for_entry(
         eligible = [
             lid for lid in entity_ids
             if lid in current.get(CONF_LIGHTS, [])
+            and generations.get(lid, 0) == started[lid]
             and light_adaptation_status(hass, current, lid) == "adapting"
         ]
         if not eligible:
