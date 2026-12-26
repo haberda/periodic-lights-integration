@@ -276,9 +276,14 @@ class AreaSelectionTests(unittest.IsolatedAsyncioTestCase):
         flow.dr.async_get.return_value = SimpleNamespace(async_get={
             'device': SimpleNamespace(area_id='kitchen'),
         }.get)
-        self.assertEqual(await flow.async_get_lights_in_area(None, 'kitchen'),
+
+        def selected(area_id, **options):
+            rules = flow.SelectionRules.from_values(area_ids=[area_id], **options)
+            return flow.async_get_selected_lights(None, rules)
+
+        self.assertEqual(selected('kitchen'),
                          ['light.explicit', 'light.inherited'])
-        self.assertEqual(await flow.async_get_lights_in_area(None, 'bedroom'),
+        self.assertEqual(selected('bedroom'),
                          ['light.other_room'])
-        self.assertEqual(await flow.async_get_lights_in_area(None, 'kitchen', include_hidden=True),
+        self.assertEqual(selected('kitchen', include_hidden=True),
                          ['light.explicit', 'light.hidden', 'light.inherited'])

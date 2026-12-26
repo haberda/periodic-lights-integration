@@ -33,6 +33,7 @@ EXPECTED_UNIQUE_IDS = {
     'periodic_lights_entry_light_table_lamp_perlight_max_brightness',
     'periodic_lights_entry_light_table_lamp_perlight_min_kelvin',
     'periodic_lights_entry_light_table_lamp_perlight_max_kelvin',
+    'periodic_lights_entry_light_table_lamp_perlight_clear_override',
     'periodic_lights_entry_shaping_function',
     'periodic_lights_entry_boost_shaping_function',
     'periodic_lights_entry_temperature_shaping_function',
@@ -58,7 +59,7 @@ class EntityNameTests(unittest.IsolatedAsyncioTestCase):
             states=SimpleNamespace(get=states.get),
         )
         entry = SimpleNamespace(
-            entry_id='entry', title=SETUP_NAME, data={'name': SETUP_NAME, 'lights': ['light.table_lamp']},
+            entry_id='entry', title=SETUP_NAME, data={'name': 'Name before a rename', 'lights': ['light.table_lamp']},
             options={}, async_on_unload=lambda fn: None, runtime_data=data,
         )
         self.entities = []

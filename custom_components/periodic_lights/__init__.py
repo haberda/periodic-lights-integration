@@ -40,7 +40,6 @@ from .const import (
     ATTR_SPLIT_SERVICE_CALLS,
     ATTR_BEDTIME,
     ATTR_LIGHT_SETTINGS,
-    ATTR_LAST_LIGHT_UPDATE,
     ATTR_TRANSITION_ON_TURN_ON,
     ATTR_USE_FIXED_MIN_TIME,
     ATTR_FIXED_MIN_TIME,
@@ -86,6 +85,7 @@ from .light_selection import (
     async_resolve_entry_lights,
     get_effective,
 )
+from .entity import async_remove_other_lights_entities
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
 from .light_state import (
     BRIGHTNESS_TOLERANCE,
@@ -265,7 +265,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         pformat(dict(entry.options)),
     )
 
-    setup_name = entry.data.get("name", entry.title)
+    setup_name = entry.title
 
     def _notify_entry_state_changed() -> None:
         # Switches, sensors, and the preview listen for this signal.
@@ -291,7 +291,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ATTR_SPLIT_SERVICE_CALLS: False,
         ATTR_BEDTIME: False,
         ATTR_LIGHT_SETTINGS: {},
-        ATTR_LAST_LIGHT_UPDATE: None,
         ATTR_TRANSITION_ON_TURN_ON: True,
         ATTR_USE_FIXED_MIN_TIME: False,
         ATTR_FIXED_MIN_TIME: 0.0,
@@ -704,6 +703,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             new_lights = await async_resolve_entry_lights(hass, entry)
             _apply_effective_lights(new_lights)
+            async_remove_other_lights_entities(hass, entry, new_lights)
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Periodic Lights POSTSTART REFRESH failed | entry_id=%s", entry.entry_id)
 

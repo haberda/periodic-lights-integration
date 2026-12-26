@@ -19,7 +19,6 @@ from .const import (
     ATTR_CONTROLLED_LIGHTS,
     DOMAIN,
     CONF_LIGHTS,
-    CONF_NAME,
     ATTR_ENABLED,
     ATTR_BRIGHTNESS_ENABLED,
     ATTR_COLOR_TEMP_ENABLED,
@@ -49,7 +48,7 @@ async def async_setup_entry(
         TemperatureCurveSwitch(hass, entry.entry_id, entry.title, 'temperature_use_fixed_min_time', 'Temperature use fixed minimum time'),
     ])
     data = entry.data
-    name = data.get(CONF_NAME, entry.title)
+    name = entry.title
     lights = data.get(CONF_LIGHTS, [])
 
     entities: list[SwitchEntity] = [

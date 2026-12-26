@@ -41,7 +41,6 @@ from .const import (
     ATTR_SPLIT_SERVICE_CALLS,
     ATTR_BEDTIME,
     ATTR_LIGHT_SETTINGS,
-    ATTR_LAST_LIGHT_UPDATE,
     ATTR_LIVE_PREVIEW_SETTINGS,
     ATTR_SHAPING_PARAM,
     ATTR_SHAPING_FUNCTION,
@@ -80,16 +79,6 @@ def _reason(entry_data: dict[str, Any], *, force: bool) -> str:
     if force:
         return "forced_update"
     return "periodic_update"
-
-
-def _supported_modes_from_state(state) -> set[str]:
-    """Return supported_color_modes as a lowercase set from a state object."""
-    if state is None:
-        return set()
-    modes = state.attributes.get("supported_color_modes")
-    if not modes:
-        return set()
-    return {str(m).lower() for m in modes}
 
 
 def _log_action(
@@ -333,7 +322,6 @@ async def _async_update_lights_for_entry(
     if not lights:
         return
 
-    now = dt_util.utcnow()
     # A forced update sends its lights their current targets, so for them it replaces any
     # update still under way. Without this, a split update waiting out its brightness
     # step would send its older color temperature after the newer one.
@@ -586,4 +574,3 @@ async def _async_update_lights_for_entry(
 
         if color_temp_tasks:
             await asyncio.gather(*color_temp_tasks)
-    entry_data[ATTR_LAST_LIGHT_UPDATE] = now

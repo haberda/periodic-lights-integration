@@ -18,7 +18,6 @@ from .const import (
     DOMAIN,
     CONF_LIGHTS,
     SIGNAL_REFRESH_ENTITIES,
-    CONF_NAME,
     CONF_MIN_BRIGHTNESS,
     CONF_MAX_BRIGHTNESS,
     CONF_MIN_KELVIN,
@@ -36,8 +35,7 @@ from .const import (
     DEFAULT_SHAPING_FUNCTION,
     SIGNAL_UPDATE_SENSORS,
 )
-from .runtime import get_entry_data
-from .entity import PeriodicLightsEntity, PeriodicLightsLightEntity
+from .entity import PeriodicLightsEntity, PeriodicLightsLightEntity, async_add_light_entities
 from .boost import effective_settings
 from .curve_math import apply_shaping, map_pct_to_range
 from .solar_curve import SolarCycle, daily_pct
@@ -58,7 +56,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up sensors for a config entry."""
-    name = entry.data.get(CONF_NAME, entry.title)
+    name = entry.title
 
     entities: list[SensorEntity] = [
         PeriodicLightsBrightnessSensor(
@@ -72,24 +70,11 @@ async def async_setup_entry(
             name=name,
         ),
     ]
-    async_add_entities(entities)
-    known: set[str] = set()
-
-    @callback
-    def add_light_diagnostics() -> None:
-        lights = (get_entry_data(hass, entry.entry_id) or {}).get(CONF_LIGHTS, [])
-        new_lights = set(lights) - known
-        if new_lights:
-            known.update(new_lights)
-            async_add_entities([
-                PeriodicLightsAdaptationSensor(hass, entry.entry_id, name, lid)
-                for lid in sorted(new_lights)
-            ])
-
-    add_light_diagnostics()
-    entry.async_on_unload(async_dispatcher_connect(
-        hass, f"{SIGNAL_REFRESH_ENTITIES}_{entry.entry_id}", add_light_diagnostics
-    ))
+    async_add_light_entities(
+        hass, entry, async_add_entities,
+        lambda light_id: [PeriodicLightsAdaptationSensor(hass, entry.entry_id, name, light_id)],
+        entities,
+    )
 
 
 def _compute_phase_with_optional_override(hass, entry_data):

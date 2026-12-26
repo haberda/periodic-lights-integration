@@ -81,15 +81,15 @@ class DiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         )
         add = Mock()
         await self.runtime.package.sensor.async_setup_entry(self.hass, entry, add)
-        self.assertEqual(len(add.call_args.args[0]), 1)
-        callback = self.runtime.package.sensor.async_dispatcher_connect.call_args.args[
+        self.assertEqual(len(add.call_args.args[0]), 3)  # two for the setup, one for its light
+        callback = self.runtime.package.entity.async_dispatcher_connect.call_args.args[
             2
         ]
         self.data["lights"].append("light.other")
         callback()
-        self.assertEqual(add.call_count, 3)
+        self.assertEqual(len(add.call_args.args[0]), 1)
         callback()
-        self.assertEqual(add.call_count, 3)
+        self.assertEqual(add.call_count, 2)
 
     async def test_independent_temperature_shape_matches_commands_and_ranges(self):
         self.data.update(

@@ -34,7 +34,6 @@ ATTR_COLOR_TEMP_ENABLED = "color_temp_enabled"
 ATTR_SPLIT_SERVICE_CALLS = "split_service_calls"
 ATTR_BEDTIME = "bedtime"
 ATTR_LIGHT_SETTINGS = "light_settings"
-ATTR_LAST_LIGHT_UPDATE = "last_light_update"
 ATTR_TRANSITION_ON_TURN_ON = "transition_on_turn_on"
 ATTR_LIGHT_ON_LISTENER = "light_on_listener"  # Listener unsubscribe function
 

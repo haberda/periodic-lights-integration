@@ -201,30 +201,6 @@ def async_get_selected_lights(hass: HomeAssistant, rules: SelectionRules) -> lis
     return sorted(set(lights))
 
 
-async def async_get_lights_in_area(
-    hass: HomeAssistant,
-    area_id: str,
-    *,
-    include_hidden: bool = False,
-) -> list[str]:
-    """Return all light entity_ids associated with the given area."""
-    return async_get_selected_lights(
-        hass, SelectionRules.from_values(area_ids=[area_id], include_hidden=include_hidden)
-    )
-
-
-async def async_get_lights_with_labels(
-    hass: HomeAssistant,
-    label_ids: list[str],
-    *,
-    include_hidden: bool = False,
-) -> list[str]:
-    """Return lights that carry any of the labels, directly or through their device."""
-    return async_get_selected_lights(
-        hass, SelectionRules.from_values(label_ids=label_ids, include_hidden=include_hidden)
-    )
-
-
 def manual_lights_from_entry(entry: ConfigEntry) -> list[str]:
     if OPT_MANUAL_LIGHTS in entry.options:
         return list(entry.options.get(OPT_MANUAL_LIGHTS) or [])

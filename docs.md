@@ -100,13 +100,18 @@ Each configured light also gets **per-light**:
 - Max Brightness
 - Min Kelvin
 - Max Kelvin
+- Clear Override, a button that ends the light's manual override and updates only that
+  light
 
-These start disabled but can be enabled via Entity Registry. Each shows and follows the
-setup's value until you set it. Once set, the light keeps its own limit, even if it
+These start disabled but can be enabled via Entity Registry. Each limit shows and follows
+the setup's value until you set it. Once set, the light keeps its own limit, even if it
 equals the setup's. Limits saved by versions before 0.6.5 count as set only if they
 differ from the setup's value.
 
 Color temperature targets also stay within the range the light itself reports.
+
+A light that leaves the setup loses its per-light entities a few seconds later, including
+the **Adaptation** sensor. A light that joins gets them without a reload.
 
 #### Shaping function select
 
@@ -226,7 +231,7 @@ different from the white last sent is an override, and small differences are not
 ### How long an override lasts
 
 An override lasts until the light is turned off, you use **Clear overrides and
-update**, or you turn the setup's **Enabled** switch off. It also survives:
+update** or the light's own **Clear Override** button, or you turn the setup's **Enabled** switch off. It also survives:
 
 - The light becoming unavailable, if it comes back with the brightness and color it
   had. If it comes back different, as many bulbs do after losing power at a wall
@@ -314,8 +319,11 @@ second apart after it finishes, so a fast run of slider changes sends the latest
 values rather than every step. The preview ends when you turn it off, pick another
 setup, or leave the page, and the lights go back to the setup's own values with its
 usual transition. Nothing is saved. Where the panel shows a brightness of 0%, lights
-stay on at 1% during the preview, because lights that are off are not adapted. One preview runs per setup: starting one in another
-browser ends the first, and reloading the setup ends it too.
+stay on at 1% during the preview, because lights that are off are not adapted.
+
+One preview runs per setup: starting one in another browser ends the first, and reloading
+the setup ends it too. If the browser loses its connection, the lights go back to the
+setup's values, and the preview resumes with the panel's latest settings on reconnecting.
 
 ### Saving to a setup
 
@@ -357,7 +365,7 @@ Attributes that change with almost every update are shown on the live state but 
 not saved to history. These are the targets and last-command time here, the curve
 phase and solar times on the desired brightness and color temperature sensors, and
 the controlled lights on the **Enabled** switch.
-No per-light resume button or pause controls are added.
+To resume one overridden light, use its **Clear Override** button.
 
 ## Separate temperature curve
 
