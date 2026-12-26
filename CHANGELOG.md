@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.8
+
+### Changed
+
+- Changing a setup's brightness or color temperature range, or a per-light limit, updates
+  the lights right away. Before, they waited for the next periodic update.
+- When a light turns on, only that light is updated. Before, every lit light in the setup
+  was sent its values again.
+
 ## 0.6.7
 
 ### Changed
