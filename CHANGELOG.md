@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.7
+
+### Changed
+
+- For dates without a sunrise or sunset, the panel and the browser simulator center the
+  day on solar noon instead of 12:00, as the lights already did.
+
+### Fixed
+
+- A live preview at 0% brightness no longer turns lights off and leaves them off when it
+  ends. They stay on at 1% during the preview.
+- The logbook no longer says a light is controlled when it turns on while its setup is
+  disabled.
+- In places with polar night or midnight sun, the curve could be 12 hours off for a few
+  hours around the last sunset or sunrise before it.
+
 ## 0.6.6
 
 ### Fixed
