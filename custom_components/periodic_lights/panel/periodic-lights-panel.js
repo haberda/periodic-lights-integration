@@ -584,11 +584,16 @@ class PeriodicLightsPanel extends HTMLElement {
   async _startLive() {
     if (!this.S.entry || this._live) return;
     const entry = this.S.entry, settings = this._liveSettings();
-    const live = { entry, sent: JSON.stringify(settings), unsub: null, timer: null };
+    const conn = this._hass.connection;
+    // After a lost connection, Home Assistant's library sends this message again. It is
+    // kept up to date, so the preview resumes with the latest settings.
+    const message = { type: `${DOMAIN}/live_preview`, entry_id: entry, settings };
+    const live = { entry, message, conn, sent: JSON.stringify(settings), unsub: null, timer: null };
+    // Send the settings again then too: if the setup is gone, that ends the preview here.
+    live.onReady = () => { live.sent = null; this._pushLive(); };
     this._live = live;
     try {
-      live.unsub = await this._hass.connection.subscribeMessage((ev) => this._onLiveEvent(live, ev),
-        { type: `${DOMAIN}/live_preview`, entry_id: entry, settings });
+      live.unsub = await conn.subscribeMessage((ev) => this._onLiveEvent(live, ev), message);
     } catch (err) {
       if (this._live === live) this._live = null;
       this.$("live").checked = false;
@@ -598,16 +603,22 @@ class PeriodicLightsPanel extends HTMLElement {
     if (this._live !== live) { live.unsub(); return; }
     // Boost and bedtime windows start and end as time passes.
     live.timer = setInterval(() => this._pushLive(), 30000);
+    conn.addEventListener("ready", live.onReady);
     this._setLiveNotice(`Live preview is on. ${this.$("entry").selectedOptions[0]?.text || "The setup"}'s lights follow these settings.`);
   }
 
   _onLiveEvent(live, ev) {
     if (ev.state !== "ended" || this._live !== live) return;
-    clearInterval(live.timer);
+    this._releaseLive(live);
     this._live = null;
     this.$("live").checked = false;
     const why = ev.reason === "replaced" ? "a live preview was started somewhere else" : "the setup was reloaded";
     this._setLiveNotice(`Live preview ended because ${why}.`);
+  }
+
+  _releaseLive(live) {
+    clearInterval(live.timer);
+    live.conn.removeEventListener("ready", live.onReady);
   }
 
   async _pushLive() {
@@ -615,11 +626,14 @@ class PeriodicLightsPanel extends HTMLElement {
     if (!live || !live.unsub) return;
     const settings = this._liveSettings(), sent = JSON.stringify(settings);
     if (sent === live.sent) return;
+    live.message.settings = settings;
+    // The preview resumes with these once the connection is back.
+    if (!live.conn.connected) return;
     live.sent = sent;
     try {
       await this._hass.callWS({ type: `${DOMAIN}/live_preview/update`, entry_id: live.entry, settings });
     } catch (err) {
-      if (this._live === live) this._onLiveEvent(live, { state: "ended", reason: "unloaded" });
+      if (live.conn.connected) this._onLiveEvent(live, { state: "ended", reason: "unloaded" });
     }
   }
 
@@ -627,7 +641,7 @@ class PeriodicLightsPanel extends HTMLElement {
     const live = this._live;
     this._live = null;
     if (!live) return;
-    clearInterval(live.timer);
+    this._releaseLive(live);
     if (live.unsub) live.unsub().catch(() => {});
     if (this.shadowRoot.getElementById("live")) {
       this.$("live").checked = false;
