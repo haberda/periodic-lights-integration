@@ -55,6 +55,7 @@ ATTR_TURN_ON_PENDING = "pl_turn_on_pending"  # set[str], lights awaiting their t
 # dict[light_id, timestamp]: until then, reports without a user context are not judged
 # for a light still awaiting its turn-on command.
 ATTR_TURN_ON_PENDING_UNTIL = "pl_turn_on_pending_until"
+ATTR_CHOSEN_LEVELS = "pl_chosen_levels"  # ChosenLevels, recent actions that asked for a level
 ATTR_TURN_ON_CONTEXT = "pl_turn_on_context"  # dict[light_id, context ID of the turn-on]
 # dict[light_id, light_values()]: how an overridden light was left when it became unavailable
 ATTR_OVERRIDE_VALUES = "pl_override_values"

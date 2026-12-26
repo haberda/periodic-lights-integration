@@ -22,6 +22,8 @@ All integration code lives in `custom_components/periodic_lights/`:
   redundant-command suppression, and Layered Lights ownership.
 - `light_state.py`: reading brightness, color temperature, and color from light states,
   and comparing them with a target or with saved values.
+- `turn_on_level.py`: whether the action that turned a light on asked for a level, from
+  Home Assistant's `call_service` events matched by context.
 - `curve_math.py`, `solar_curve.py`, `curve_model.py`: shaping functions, solar
   timing, and shared timestamp-based curve evaluation.
 - `temperature_curve.py`, `temperature_entities.py`: independent temperature
@@ -71,6 +73,8 @@ brand images are in `custom_components/periodic_lights/brand/`.
   during the window of the one command that follows a turn-on. Do not widen that to
   other commands; reports with a user context are always overrides, except reports that
   carry the turn-on's own context before that first command.
+- With "Transition when light turns on" off, a turn-on that asks for a level the setup
+  controls is an override; any other turn-on waits for the next periodic update.
 - An override survives a dropout, reload, or restart if the light comes back with the
   values it had. The master switch stores them as extra restore data.
 - Keep the brightness and temperature curves independent when separation is on;

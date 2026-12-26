@@ -85,6 +85,7 @@ class OverrideTests(unittest.IsolatedAsyncioTestCase):
         self.hass = SimpleNamespace(
             state='running',
             states=SimpleNamespace(get=lambda eid: self.state(50)),
+            bus=SimpleNamespace(async_listen=lambda event, fn: lambda: None),
             config_entries=FakeConfigEntries(async_forward_entry_setups=AsyncMock()),
         )
         self.hass.config_entries.add(self.entry)

@@ -18,6 +18,7 @@ class DiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.hass = SimpleNamespace(
             config_entries=FakeConfigEntries({"entry": self.data}),
             states=SimpleNamespace(get=lambda eid: self.light),
+            bus=SimpleNamespace(async_listen=lambda event, fn: lambda: None),
             services=SimpleNamespace(async_call=AsyncMock()),
         )
         self.sensor = self.runtime.package.sensor.PeriodicLightsAdaptationSensor(
