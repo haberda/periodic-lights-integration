@@ -52,7 +52,7 @@ def _cycle_from(sunrise: datetime, sunset: datetime, noon: datetime | None = Non
     )
 
 
-def _fallback_cycle(hass: HomeAssistant) -> SolarCycle:
+def _fallback_cycle() -> SolarCycle:
     """Fallback 6–18 'sun' if the sun integration is missing."""
     now_local = dt_util.as_local(dt_util.utcnow())
     day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -63,14 +63,14 @@ def _get_solar_cycle(hass: HomeAssistant) -> SolarCycle:
     """Derive a reasonable 'today' solar cycle from sun.sun."""
     sun_state = hass.states.get("sun.sun")
     if sun_state is None:
-        return _fallback_cycle(hass)
+        return _fallback_cycle()
 
     attrs = sun_state.attributes
     next_rising = attrs.get("next_rising")
     next_setting = attrs.get("next_setting")
 
     if next_rising is None or next_setting is None:
-        return _fallback_cycle(hass)
+        return _fallback_cycle()
 
     if isinstance(next_rising, str):
         sunrise = dt_util.parse_datetime(next_rising)
@@ -83,7 +83,7 @@ def _get_solar_cycle(hass: HomeAssistant) -> SolarCycle:
         sunset = next_setting
 
     if sunrise is None or sunset is None:
-        return _fallback_cycle(hass)
+        return _fallback_cycle()
 
     noon = attrs.get("next_noon")
     if isinstance(noon, str):

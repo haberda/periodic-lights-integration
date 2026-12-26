@@ -13,8 +13,6 @@ from .const import (
     ATTR_BOOST_SHAPING_PARAM,
     ATTR_RESCHEDULE_LIGHT_UPDATES,
     DOMAIN,
-    CONF_NAME,
-    CONF_LIGHTS,
     CONF_MIN_BRIGHTNESS,
     CONF_MAX_BRIGHTNESS,
     CONF_MIN_KELVIN,
@@ -25,7 +23,7 @@ from .const import (
     ATTR_SHAPING_PARAM,
 )
 from .runtime import get_entry_data
-from .entity import PeriodicLightsEntity, PeriodicLightsLightEntity
+from .entity import PeriodicLightsEntity, PeriodicLightsLightEntity, async_add_light_entities
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from .const import SIGNAL_REFRESH_ENTITIES
 
@@ -44,9 +42,7 @@ async def async_setup_entry(
     async_add_entities([
         TemperatureCurveNumber(hass, entry.entry_id, entry.title, 'temperature_shaping_param', 'Temperature shaping parameter'),
     ])
-    all_data = entry.runtime_data
-    setup_name = entry.data.get(CONF_NAME, entry.title)
-    lights: list[str] = all_data.get(CONF_LIGHTS, [])
+    setup_name = entry.title
 
     entities: list[NumberEntity] = []
 
@@ -65,18 +61,19 @@ async def async_setup_entry(
         ]
     )
 
-    # Per-light inputs (per light, disabled by default)
-    for light_id in lights:
-        entities.extend(
-            [
-                PerLightMinBrightnessNumber(hass, entry.entry_id, setup_name, light_id),
-                PerLightMaxBrightnessNumber(hass, entry.entry_id, setup_name, light_id),
-                PerLightMinKelvinNumber(hass, entry.entry_id, setup_name, light_id),
-                PerLightMaxKelvinNumber(hass, entry.entry_id, setup_name, light_id),
-            ]
-        )
-
-    async_add_entities(entities)
+    # Per-light inputs, disabled by default. The setup's own come first: they must have
+    # restored their values when a light's input reads them.
+    async_add_light_entities(
+        hass, entry, async_add_entities,
+        lambda light_id: [
+            kind(hass, entry.entry_id, setup_name, light_id)
+            for kind in (
+                PerLightMinBrightnessNumber, PerLightMaxBrightnessNumber,
+                PerLightMinKelvinNumber, PerLightMaxKelvinNumber,
+            )
+        ],
+        entities,
+    )
 
 
 # ---------- Base classes ----------

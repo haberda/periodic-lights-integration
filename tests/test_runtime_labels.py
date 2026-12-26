@@ -29,31 +29,35 @@ class LabelLookupTests(unittest.IsolatedAsyncioTestCase):
             'dev1': SimpleNamespace(labels={'reading'}, area_id=None),
         }.get)
 
+    def selected(self, label_ids, **options):
+        rules = self.selection.SelectionRules.from_values(label_ids=label_ids, **options)
+        return self.selection.async_get_selected_lights(None, rules)
+
     async def test_entity_and_device_labels_match(self):
         self.assertEqual(
-            await self.selection.async_get_lights_with_labels(None, ['reading']),
+            self.selected(['reading']),
             ['light.desk', 'light.strip'],
         )
 
     async def test_hidden_lights_need_include_hidden(self):
         self.assertIn(
             'light.hidden',
-            await self.selection.async_get_lights_with_labels(None, ['reading'], include_hidden=True),
+            self.selected(['reading'], include_hidden=True),
         )
 
     async def test_any_selected_label_matches(self):
         self.assertEqual(
-            await self.selection.async_get_lights_with_labels(None, ['reading', 'party']),
+            self.selected(['reading', 'party']),
             ['light.desk', 'light.other', 'light.strip'],
         )
 
     async def test_no_labels_selects_nothing(self):
-        self.assertEqual(await self.selection.async_get_lights_with_labels(None, []), [])
+        self.assertEqual(self.selected([]), [])
 
     async def test_entities_without_label_attributes_are_skipped(self):
         legacy = SimpleNamespace(entity_id='light.old', domain='light', device_id=None, hidden_by=None)
         self.selection.er.async_get.return_value = SimpleNamespace(entities={'light.old': legacy})
-        self.assertEqual(await self.selection.async_get_lights_with_labels(None, ['reading']), [])
+        self.assertEqual(self.selected(['reading']), [])
 
 
 class LabelResolutionTests(unittest.IsolatedAsyncioTestCase):

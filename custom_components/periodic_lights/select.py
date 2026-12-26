@@ -8,7 +8,6 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     DOMAIN,
-    CONF_NAME,
     ATTR_SHAPING_FUNCTION,
     ATTR_BOOST_SHAPING_FUNCTION,
     DEFAULT_BOOST_SHAPING_FUNCTION,
@@ -42,7 +41,7 @@ async def async_setup_entry(
     async_add_entities([
         TemperatureCurveSelect(hass, entry.entry_id, entry.title, 'temperature_shaping_function', 'Temperature shaping function'),
     ])
-    setup_name = entry.data.get(CONF_NAME, entry.title)
+    setup_name = entry.title
     async_add_entities([
         PeriodicLightsShapingFunctionSelect(hass, entry.entry_id, setup_name),
         PeriodicLightsShapingFunctionSelect(

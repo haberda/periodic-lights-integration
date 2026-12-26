@@ -124,7 +124,8 @@ def load_runtime():
     module('homeassistant.components.http', StaticPathConfig=Mock())
     module('homeassistant.loader', async_get_integration=AsyncMock())
     module('homeassistant.helpers.device_registry', async_get=Mock(), EVENT_DEVICE_REGISTRY_UPDATED='device_registry_updated')
-    module('homeassistant.helpers.entity_registry', async_get=Mock(), EVENT_ENTITY_REGISTRY_UPDATED='entity_registry_updated')
+    module('homeassistant.helpers.entity_registry', async_get=Mock(), async_entries_for_config_entry=Mock(return_value=[]),
+           EVENT_ENTITY_REGISTRY_UPDATED='entity_registry_updated')
     module('homeassistant.helpers.dispatcher', async_dispatcher_send=Mock(), async_dispatcher_connect=Mock())
     module('homeassistant.helpers.event', async_call_later=Mock(), async_track_state_change_event=Mock(), async_track_time_interval=Mock(),
            async_track_point_in_utc_time=Mock())

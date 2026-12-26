@@ -11,7 +11,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
-    CONF_NAME,
     ATTR_FIXED_MIN_TIME,
     DEFAULT_FIXED_MIN_TIME,
 )
@@ -31,7 +30,7 @@ async def async_setup_entry(
     async_add_entities([
         TemperatureCurveTime(hass, entry.entry_id, entry.title, 'temperature_fixed_min_time', 'Temperature fixed minimum time'),
     ])
-    name = entry.data.get(CONF_NAME, entry.title)
+    name = entry.title
     async_add_entities(
         [
             PeriodicLightsFixedMinTimeEntity(

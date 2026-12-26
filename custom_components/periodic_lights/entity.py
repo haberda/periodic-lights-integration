@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, Entity
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN, MANUFACTURER
+from .const import CONF_LIGHTS, DOMAIN, MANUFACTURER, SIGNAL_REFRESH_ENTITIES
 from .runtime import get_entry_data
 
 
@@ -122,3 +127,51 @@ class PeriodicLightsLightEntity(PeriodicLightsEntity):
 
         unsub = async_track_state_change_event(self.hass, [self._light_id], _light_state_appeared)
         self.async_on_remove(_stop_waiting)
+
+
+@callback
+def async_add_light_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+    make: Callable[[str], Iterable[Entity]],
+    setup_entities: Iterable[Entity] = (),
+) -> None:
+    """Add the setup's own entities, then make(light_id) for each light it has or gains."""
+    known: set[str] = set()
+
+    def new_entities() -> list[Entity]:
+        lights = set((get_entry_data(hass, entry.entry_id) or {}).get(CONF_LIGHTS) or ())
+        new = sorted(lights - known)
+        # A light that leaves loses its entities, and gets new ones if it returns.
+        known.clear()
+        known.update(lights)
+        return [entity for light_id in new for entity in make(light_id)]
+
+    @callback
+    def add_new() -> None:
+        if entities := new_entities():
+            async_add_entities(entities)
+
+    async_add_entities([*setup_entities, *new_entities()])
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, f"{SIGNAL_REFRESH_ENTITIES}_{entry.entry_id}", add_new)
+    )
+
+
+# The part of a per-light entity's unique ID after the setup's; group 1 is the light.
+_LIGHT_UNIQUE_ID = re.compile(r"(light[._].+)_(?:adaptation|perlight_\w+)")
+
+
+@callback
+def async_remove_other_lights_entities(
+    hass: HomeAssistant, entry: ConfigEntry, lights: Iterable[str]
+) -> None:
+    """Remove the per-light entities of lights that are no longer in the setup."""
+    registry = er.async_get(hass)
+    prefix = f"{DOMAIN}_{entry.entry_id}_"
+    keep = {name for light_id in lights for name in (light_id, light_id.replace(".", "_"))}
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        match = _LIGHT_UNIQUE_ID.fullmatch(item.unique_id.removeprefix(prefix))
+        if match is not None and match[1] not in keep:
+            registry.async_remove(item.entity_id)

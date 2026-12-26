@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.9
+
+### Added
+
+- A **Clear override** button for each light, disabled by default, ends that light's
+  manual override without touching the others.
+
+### Changed
+
+- Per-light entities are removed when their light leaves the setup, including ones left
+  over from before this version. Lights that join later get all of theirs without a
+  reload.
+
+### Fixed
+
+- Renaming a setup renames its device and the names in the logbook. Entity IDs stay the
+  same.
+- A live preview interrupted by a lost connection resumes with the panel's latest
+  settings. Before, it went back to the ones it started with, or kept running while the
+  panel showed it as ended.
+
 ## 0.6.8
 
 ### Changed

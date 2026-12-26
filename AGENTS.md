@@ -49,7 +49,9 @@ All integration code lives in `custom_components/periodic_lights/`:
 - `switch.py`, `number.py`, `select.py`, `time.py`, `button.py`: user controls.
 - `runtime.py`: accessors for each setup's state, stored in `entry.runtime_data`.
   Do not put state in `hass.data`.
-- `entity.py`: `PeriodicLightsEntity`, the base for every platform's entities.
+- `entity.py`: `PeriodicLightsEntity`, the base for every platform's entities, and adding
+  and removing per-light entities as lights join and leave. A new per-light entity's
+  unique ID must match `_LIGHT_UNIQUE_ID` there, or it is not removed with its light.
 - `const.py`: shared keys, defaults, platform list, and dispatcher signals.
 - `strings.json`, `translations/en.json`: UI strings and state translations.
 - `manifest.json`: integration metadata and runtime dependencies.
