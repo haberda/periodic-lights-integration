@@ -16,6 +16,7 @@ from .const import (
     ATTR_APPLYING_SETTINGS,
     ATTR_TURN_ON_PENDING,
     ATTR_FAILED_LIGHTS,
+    COMMAND_TIMEOUT,
     ATTR_OVERRIDDEN_LIGHTS,
     ATTR_EXPECTED_CHANGES,
     ATTR_LAST_APPLIED,
@@ -362,7 +363,9 @@ async def _async_update_lights_for_entry(
         expected = {lid: entry_data[ATTR_EXPECTED_CHANGES][lid] for lid in eligible}
         try:
             # Cache only successful service executions, so failures can be retried.
-            await hass.services.async_call("light", service, svc_data, blocking=True, context=Context())
+            # A light that never answers must not hold up the setup's later updates.
+            async with asyncio.timeout(float(data.get("transition", 0)) + COMMAND_TIMEOUT):
+                await hass.services.async_call("light", service, svc_data, blocking=True, context=Context())
         except BaseException as err:
             for lid in eligible:
                 if entry_data.get(ATTR_EXPECTED_CHANGES, {}).get(lid) is expected[lid]:
@@ -371,7 +374,7 @@ async def _async_update_lights_for_entry(
                         # The retry is still this light's turn-on command.
                         entry_data.setdefault(ATTR_TURN_ON_PENDING, set()).add(lid)
                 entry_data.get(ATTR_LAST_APPLIED, {}).pop(lid, None)
-            if not isinstance(err, (HomeAssistantError, vol.Invalid)):
+            if not isinstance(err, (HomeAssistantError, vol.Invalid, TimeoutError)):
                 raise
             # An unreachable light must not stop the other groups in this pass.
             # Warn once; stay at debug while the same lights keep failing.
@@ -381,7 +384,7 @@ async def _async_update_lights_for_entry(
             log(
                 "Periodic Lights command failed, will retry on the next update | "
                 "entry_id=%s service=light.%s entity_ids=%s error=%s",
-                entry_id, service, eligible, err,
+                entry_id, service, eligible, str(err) or "no answer in time",
             )
             return
         finally:

@@ -42,6 +42,8 @@ async def room(hass, freezer):
         await hass.async_block_till_done()
         await step(hass, freezer, 20)
         assert entry.runtime_data["pl_override_detection_ready"] is True
+        # These tests count commands; a periodic update could land among them.
+        entry.runtime_data["pl_stop_light_updates"]()
         return lamp, entry
 
     return make
@@ -107,18 +109,23 @@ async def test_report_during_our_command_is_not_an_override(hass, freezer, hass_
     assert hass.states.get("sensor.room_lamp_adaptation").state == "adapting"
 
 
-async def test_light_that_reports_brightness_late_keeps_the_requested_level(hass, freezer, hass_admin_user, room):
-    """Some lights report "on" first and their brightness in a second update.
+@pytest.mark.parametrize("data", [{}, {"brightness_pct": 20}])
+async def test_light_that_reports_brightness_late_is_adapted(hass, freezer, hass_admin_user, room, data):
+    """Some lights, ZHA groups among them, report "on" first and their brightness later.
 
-    That second update carries the user's context and arrives before the light is
-    adapted, so it counts as a manual adjustment and the requested level stays.
+    The second update carries the context of the user's turn-on. It is part of that
+    action, not a later change, so the light is adapted like any other.
     """
     lamp, entry = await room("two_step")
-    await user_turns_on(hass, freezer, hass_admin_user, lamp)
+    await hass.services.async_call(
+        "light", "turn_on", {"entity_id": LIGHT, **data}, context=Context(user_id=hass_admin_user.id), blocking=True
+    )
+    for _ in range(10):
+        await step(hass, freezer)
 
-    assert lamp.commands == [{"brightness": 51}]
-    assert hass.states.get(LIGHT).attributes["brightness"] == 51
-    assert overridden(entry) == [LIGHT]
+    assert len(lamp.commands) == 2
+    assert overridden(entry) == []
+    assert hass.states.get("sensor.room_lamp_adaptation").state == "adapting"
 
 
 async def test_user_adjustment_after_adaptation_is_still_an_override(hass, freezer, hass_admin_user, room):

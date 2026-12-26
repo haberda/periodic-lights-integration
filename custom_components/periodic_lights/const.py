@@ -50,7 +50,12 @@ ATTR_TURN_ON_PENDING = "pl_turn_on_pending"  # set[str], lights awaiting their t
 # dict[light_id, timestamp]: until then, reports without a user context are not judged
 # for a light still awaiting its turn-on command.
 ATTR_TURN_ON_PENDING_UNTIL = "pl_turn_on_pending_until"
+ATTR_TURN_ON_CONTEXT = "pl_turn_on_context"  # dict[light_id, context ID of the turn-on]
+# dict[light_id, light_values()]: how an overridden light was left when it became unavailable
+ATTR_OVERRIDE_VALUES = "pl_override_values"
 TURN_ON_REPORT_GRACE = 5.0  # seconds after the turn-on debounce
+# Seconds to wait for a light command beyond its transition, which some lights wait out.
+COMMAND_TIMEOUT = 30.0
 ATTR_FAILED_LIGHTS = "pl_failed_lights"  # set[str], lights whose last command failed
 ATTR_RESCHEDULE_LIGHT_UPDATES = "pl_reschedule_light_updates"  # callback
 ATTR_STOP_LIGHT_UPDATES = "pl_stop_light_updates"  # callback

@@ -75,6 +75,8 @@ def load_runtime():
     class RestoreEntity:
         async def async_added_to_hass(self):
             pass
+        async def async_get_last_extra_data(self):
+            return None
     module('homeassistant.components.image', ImageEntity=Entity)
     module('homeassistant.components.sensor', SensorEntity=Entity, SensorDeviceClass=SimpleNamespace(ENUM='enum'))
     module('homeassistant.components.switch', SwitchEntity=Entity, SwitchDeviceClass=SimpleNamespace(SWITCH='switch'))
@@ -84,7 +86,8 @@ def load_runtime():
     module('homeassistant.components.number', NumberEntity=Entity, NumberMode=SimpleNamespace(BOX='box'))
     module('homeassistant.helpers.entity', Entity=Entity, DeviceInfo=dict, EntityCategory=SimpleNamespace(DIAGNOSTIC='diagnostic'))
     module('homeassistant.helpers.entity_platform', AddEntitiesCallback=object)
-    module('homeassistant.helpers.restore_state', RestoreEntity=RestoreEntity)
+    module('homeassistant.helpers.restore_state', RestoreEntity=RestoreEntity, ExtraStoredData=object,
+           RestoredExtraData=lambda data: SimpleNamespace(as_dict=lambda: data))
     core_state = SimpleNamespace(running='running', starting='starting')
     module('homeassistant.core', Context=lambda: SimpleNamespace(user_id=None), HomeAssistant=object, CALLBACK_TYPE=object,
            callback=lambda fn: fn, CoreState=core_state, Event=object)
@@ -127,6 +130,9 @@ def load_runtime():
            async_track_point_in_utc_time=Mock())
     module('homeassistant.helpers.typing', ConfigType=dict)
     module('homeassistant.util')
+    # One white for every temperature; the live suite uses the real conversion.
+    module('homeassistant.util.color', color_temperature_to_hs=lambda kelvin: (28.0, 40.0),
+           color_hs_to_xy=lambda hue, saturation: (0.40, 0.38))
     module('homeassistant.util.dt', utcnow=lambda: datetime.now(timezone.utc), as_local=lambda dt: dt,
            now=lambda: datetime.now(timezone.utc),
            start_of_local_day=lambda day: datetime(day.year, day.month, day.day, tzinfo=timezone.utc),
@@ -134,7 +140,7 @@ def load_runtime():
            parse_datetime=lambda value: datetime.fromisoformat(value))
     package = module('review_periodic_lights', __path__=[str(ROOT)])
     with patch.dict(sys.modules, modules):
-        for name in ('const', 'runtime', 'update_schedule', 'entity', 'curve_math', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'temperature_entities', 'settings_apply', 'websocket', 'panel', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
+        for name in ('const', 'runtime', 'update_schedule', 'entity', 'curve_math', 'light_state', 'solar_curve', 'temperature_curve', 'curve_model', 'boost', 'light_control', 'boost_control', 'simulation', 'live_preview', 'temperature_entities', 'settings_apply', 'websocket', 'panel', 'number', 'light_selection', 'config_flow', 'sensor', 'switch', 'select', 'time', 'button', 'preview', 'image'):
             spec = importlib.util.spec_from_file_location(f'{package.__name__}.{name}', ROOT / f'{name}.py')
             loaded = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = loaded

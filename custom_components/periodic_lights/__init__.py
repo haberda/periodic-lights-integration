@@ -57,7 +57,9 @@ from .const import (
     ATTR_LIGHT_ON_LISTENER,
     ATTR_OVERRIDDEN_LIGHTS,
     ATTR_TURN_ON_PENDING,
+    ATTR_TURN_ON_CONTEXT,
     ATTR_TURN_ON_PENDING_UNTIL,
+    ATTR_OVERRIDE_VALUES,
     ATTR_EXPECTED_CHANGES,
     ATTR_LAST_APPLIED,
     ATTR_CONTROLLED_LIGHTS,
@@ -81,6 +83,18 @@ from .light_selection import (
     get_effective,
 )
 from .light_control import async_update_lights_for_entry, cancel_pending_light_updates, layered_group_owner
+from .light_state import (
+    BRIGHTNESS_TOLERANCE,
+    KELVIN_TOLERANCE,
+    NO_STATE,
+    color_changed,
+    color_is_expected,
+    has_values,
+    in_color_mode,
+    light_values,
+)
+from .light_state import brightness_pct as _get_brightness_pct_from_state
+from .light_state import color_temp_kelvin as _get_kelvin_from_state
 from .live_preview import end_live_preview_on_unload
 from .panel import async_register_panel
 from .update_schedule import next_update_time, update_offset
@@ -99,74 +113,6 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     async_register_websocket_commands(hass)
     await async_register_panel(hass)
     return True
-
-
-def _get_brightness_pct_from_state(state) -> int | None:
-    """Best-effort brightness percent from HA state (0-255 brightness)."""
-    if state is None:
-        return None
-    bri = state.attributes.get("layered_lights_control_brightness", state.attributes.get("brightness"))
-    if bri is None:
-        return None
-    try:
-        bri_i = int(bri)
-    except (TypeError, ValueError):
-        return None
-    return round((bri_i / 255.0) * 100.0)
-
-
-def _get_kelvin_from_state(state) -> int | None:
-    """Best-effort color temp in Kelvin from HA state.
-
-    Some lights expose:
-      - color_temp_kelvin (preferred)
-      - color_temp (mireds)  -> convert to kelvin via 1e6 / mired
-    """
-    if state is None:
-        return None
-    a = state.attributes
-
-    k = a.get("layered_lights_control_kelvin", a.get("color_temp_kelvin"))
-    if k is not None:
-        try:
-            return round(float(k))
-        except (TypeError, ValueError):
-            return None
-
-    mired = a.get("color_temp")
-    if mired is None:
-        return None
-    try:
-        m = float(mired)
-        if m <= 0:
-            return None
-        return round(1_000_000.0 / m)
-    except (TypeError, ValueError):
-        return None
-
-
-_COLOR_MODES = frozenset({"hs", "xy", "rgb", "rgbw", "rgbww"})
-
-
-def _in_color_mode(state) -> bool:
-    """Return whether the light reports a color, and so has no color temperature."""
-    return state is not None and state.attributes.get("color_mode") in _COLOR_MODES
-
-
-def _get_color_fingerprint(state) -> tuple[Any, ...] | None:
-    """Return a tuple fingerprint of color-related attributes."""
-    if state is None:
-        return None
-    a = state.attributes
-    return (
-        a.get("color_mode"),
-        a.get("xy_color"),
-        a.get("hs_color"),
-        a.get("rgb_color"),
-        a.get("rgbw_color"),
-        a.get("rgbww_color"),
-        a.get("effect"),
-    )
 
 
 def _now_ts(hass: HomeAssistant) -> float:
@@ -197,8 +143,8 @@ def _matches_expected(
         return True
 
     checks = (
-        (brightness_enabled, "brightness_pct", "start_brightness_pct", _get_brightness_pct_from_state, 2),
-        (color_temp_enabled, "color_temp_kelvin", "start_kelvin", _get_kelvin_from_state, 75),
+        (brightness_enabled, "brightness_pct", "start_brightness_pct", _get_brightness_pct_from_state, BRIGHTNESS_TOLERANCE),
+        (color_temp_enabled, "color_temp_kelvin", "start_kelvin", _get_kelvin_from_state, KELVIN_TOLERANCE),
     )
     for enabled, key, start_key, read, tolerance in checks:
         if not enabled or read(old_state) == read(new_state):
@@ -236,7 +182,8 @@ def _is_device_report(
     A light in a color mode has no color temperature either, but it has reported: the
     color mode is set, where a group that has not reported has none. Changing to a color
     is therefore a real change, and changing from a color to white is judged against the
-    target like any other value.
+    target like any other value. A light that stays in a color mode, as one without a
+    color temperature mode always does, is judged by its color.
 
     Settling at the target has no time limit. Some lights, ZHA groups among them, hold
     reports back during a transition and refresh afterwards, so the light arriving at
@@ -251,8 +198,8 @@ def _is_device_report(
     if getattr(context, "user_id", None) is not None:
         return False
     checks = (
-        (brightness_enabled, "brightness_pct", _get_brightness_pct_from_state, 2),
-        (color_temp_enabled, "color_temp_kelvin", _get_kelvin_from_state, 75),
+        (brightness_enabled, "brightness_pct", _get_brightness_pct_from_state, BRIGHTNESS_TOLERANCE),
+        (color_temp_enabled, "color_temp_kelvin", _get_kelvin_from_state, KELVIN_TOLERANCE),
     )
     changed = False
     for enabled, key, read, tolerance in checks:
@@ -262,13 +209,17 @@ def _is_device_report(
         changed = True
         is_color_temp = key == "color_temp_kelvin"
         if value is None:
-            if is_color_temp and _in_color_mode(new_state):
+            if is_color_temp and in_color_mode(new_state):
                 return False
             continue
-        if previous is None and not (is_color_temp and _in_color_mode(old_state)):
+        if previous is None and not (is_color_temp and in_color_mode(old_state)):
             continue
         wanted = target.get(key)
         if wanted is None or abs(value - wanted) > tolerance:
+            return False
+    if color_temp_enabled and color_changed(old_state, new_state):
+        changed = True
+        if not color_is_expected(old_state, new_state, target.get("color_temp_kelvin")):
             return False
     return changed
 
@@ -386,11 +337,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry_state[ATTR_LIGHT_ON_LISTENER] = None
 
     @callback
-    def _clear_override_for_light(state: dict[str, Any], light_id: str) -> None:
-        overrides: set[str] = state.get(ATTR_OVERRIDDEN_LIGHTS, set())
-        before = light_id in overrides
-        overrides.discard(light_id)
-
+    def _forget_commands_for_light(state: dict[str, Any], light_id: str) -> None:
+        """Drop what we know about commands sent while the light was last on."""
         expected = state.get(ATTR_EXPECTED_CHANGES, {})
         expected.pop(light_id, None)
 
@@ -399,6 +347,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         state.get(ATTR_TURN_ON_PENDING, set()).discard(light_id)
         state.get(ATTR_TURN_ON_PENDING_UNTIL, {}).pop(light_id, None)
+        state.get(ATTR_TURN_ON_CONTEXT, {}).pop(light_id, None)
+
+    @callback
+    def _clear_override_for_light(state: dict[str, Any], light_id: str) -> None:
+        overrides: set[str] = state.get(ATTR_OVERRIDDEN_LIGHTS, set())
+        before = light_id in overrides
+        overrides.discard(light_id)
+        state.get(ATTR_OVERRIDE_VALUES, {}).pop(light_id, None)
+        _forget_commands_for_light(state, light_id)
 
         if before:
             _notify_entry_state_changed()
@@ -511,6 +468,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         old_on = old_state is not None and old_state.state == "on"
         new_on = new_state.state == "on"
+        overridden = entity_id in state.get(ATTR_OVERRIDDEN_LIGHTS, set())
+
+        # A light that drops off the network was not turned off. Keep its override and
+        # the values it had, to recognize it when it comes back.
+        if overridden and new_state.state in NO_STATE:
+            if old_on:
+                state.setdefault(ATTR_OVERRIDE_VALUES, {})[entity_id] = light_values(old_state)
+            _forget_commands_for_light(state, entity_id)
+            _notify_entry_state_changed()
+            return
+        # Back as it was left: still overridden. A light that lost power, for example at
+        # a wall switch, usually returns at its own default and is adapted as a turn-on.
+        if (
+            overridden and new_on
+            and (old_state is None or old_state.state in NO_STATE)
+            and has_values(new_state, state.get(ATTR_OVERRIDE_VALUES, {}).get(entity_id))
+        ):
+            state.get(ATTR_OVERRIDE_VALUES, {}).pop(entity_id, None)
+            _notify_entry_state_changed()
+            return
 
         # Light turned off - clear override
         if not new_on:
@@ -534,6 +511,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 state.setdefault(ATTR_TURN_ON_PENDING_UNTIL, {})[entity_id] = (
                     _now_ts(hass) + _turn_on_delay(state) + TURN_ON_REPORT_GRACE
                 )
+                state.setdefault(ATTR_TURN_ON_CONTEXT, {})[entity_id] = getattr(
+                    getattr(new_state, "context", None), "id", None
+                )
                 _schedule_turn_on_update(state)
 
             return
@@ -544,17 +524,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         color_temp_enabled = bool(state.get(ATTR_COLOR_TEMP_ENABLED, True))
         bri_changed = brightness_enabled and _get_brightness_pct_from_state(old_state) != _get_brightness_pct_from_state(new_state)
         ct_changed = color_temp_enabled and _get_kelvin_from_state(old_state) != _get_kelvin_from_state(new_state)
-        if not (bri_changed or ct_changed):
+        # A light without a color temperature mode shows even whites as colors.
+        hue_changed = color_temp_enabled and color_changed(old_state, new_state)
+        if not (bri_changed or ct_changed or hue_changed):
             return
 
         context = getattr(new_state, "context", None)
         now = _now_ts(hass)
         # Between turning on and the first adapting command there is nothing to
         # compare against. Lights that report the turn-on in steps, such as ZHA
-        # groups as their members answer, send updates in this window. Only a
-        # person's change counts as an override here.
+        # groups as their members answer, send updates in this window. They carry
+        # the context of the action that turned the light on, so when a person did
+        # that, the context ID tells their turn-on from a later change of theirs.
+        context_id = getattr(context, "id", None)
+        from_turn_on = (
+            context_id is not None and context_id == state.get(ATTR_TURN_ON_CONTEXT, {}).get(entity_id)
+        )
         if (
-            getattr(context, "user_id", None) is None
+            (getattr(context, "user_id", None) is None or from_turn_on)
             and entity_id in state.get(ATTR_TURN_ON_PENDING, set())
             and state.get(ATTR_TURN_ON_PENDING_UNTIL, {}).get(entity_id, 0) >= now
         ):

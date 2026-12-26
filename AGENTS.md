@@ -20,6 +20,8 @@ All integration code lives in `custom_components/periodic_lights/`:
   stable hash of the entry ID, and the next clock-aligned update time.
 - `light_control.py`: eligibility, per-light targets, batching, split commands,
   redundant-command suppression, and Layered Lights ownership.
+- `light_state.py`: reading brightness, color temperature, and color from light states,
+  and comparing them with a target or with saved values.
 - `curve_math.py`, `solar_curve.py`, `curve_model.py`: shaping functions, solar
   timing, and shared timestamp-based curve evaluation.
 - `temperature_curve.py`, `temperature_entities.py`: independent temperature
@@ -67,7 +69,10 @@ brand images are in `custom_components/periodic_lights/brand/`.
 - A light is adapted as it turns on, even if the turn-on asked for a level. Reports
   without a user context are not judged while our own service call is in flight, or
   during the window of the one command that follows a turn-on. Do not widen that to
-  other commands; reports with a user context are always overrides.
+  other commands; reports with a user context are always overrides, except reports that
+  carry the turn-on's own context before that first command.
+- An override survives a dropout, reload, or restart if the light comes back with the
+  values it had. The master switch stores them as extra restore data.
 - Keep the brightness and temperature curves independent when separation is on;
   retain linked behavior by default. Preserve bedtime and per-light range handling.
 - Keep live targets, diagnostics, and previews consistent through shared calculation

@@ -184,9 +184,9 @@ counted as a manual override.
   adjust the light after it is on. An adjustment to a light that is already on is a
   manual override, and the light keeps it until it is turned off or you use **Clear
   overrides and update**.
-- Some lights report "on" first and their brightness in a second update. For those,
-  the requested level arrives as an adjustment to a light that is already on, so it is
-  kept and the light shows as manually overridden.
+- Some lights, ZHA groups among them, report "on" first and their brightness in a
+  second update. That update belongs to the same turn-on, so these lights are adapted
+  too.
 - From the moment the light turns on until it has settled (the transition time plus
   two seconds after it is adapted), status reports from the light itself are not
   treated as manual adjustments. Lights often report the level of the original turn-on
@@ -210,6 +210,19 @@ Some changes reported by a light, without a user, are never counted as overrides
 
 A change made from Home Assistant by a user is a manual override even when it lands
 exactly on the target.
+
+Lights that only have color modes show whites as colors. For those, a color clearly
+different from the white last sent is an override, and small differences are not.
+
+### How long an override lasts
+
+An override lasts until the light is turned off, you use **Clear overrides and
+update**, or you turn the setup's **Enabled** switch off. It also survives:
+
+- The light becoming unavailable, if it comes back with the brightness and color it
+  had. If it comes back different, as many bulbs do after losing power at a wall
+  switch, it is adapted like a light that was just turned on.
+- Reloading the setup or restarting Home Assistant, on the same condition.
 
 If a light is marked as manually overridden and you don't know why, enable debug
 logging for `custom_components.periodic_lights`. Each detection logs a
@@ -372,7 +385,8 @@ wait for a brightness transition when only temperature needs updating.
 Forced updates (including the clear-overrides button) still resend current targets.
 The cache is runtime-only and is cleared by the existing off/on, unavailable,
 disable, and clear-overrides handling. Failed service calls are retried on a later
-update. Successful service execution does not guarantee a physical bulb applied it;
+update. A light that has not answered 30 seconds after its transition should have ended
+counts as failed. Successful service execution does not guarantee a physical bulb applied it;
 a forced update can resynchronize it. Turn-off commands retain their existing behavior.
 Skipped updates do not advance the diagnostic last-command timestamp or extend the
 manual-override detection window.
