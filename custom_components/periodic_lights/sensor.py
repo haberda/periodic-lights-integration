@@ -45,6 +45,7 @@ from .solar_curve import SolarCycle, daily_pct
 from .curve_model import curve_at
 
 from .light_control import light_adaptation_status, light_targets
+from .light_state import supported_kelvin_range
 
 from .temperature_curve import temperature_curve_settings
 
@@ -392,7 +393,10 @@ class PeriodicLightsAdaptationSensor(PeriodicLightsLightEntity, SensorEntity):
             temperature_settings.get(ATTR_SHAPING_FUNCTION, DEFAULT_SHAPING_FUNCTION),
             temperature_settings.get(ATTR_SHAPING_PARAM, DEFAULT_SHAPING_PARAM),
         )
-        brightness, kelvin = light_targets(curve_settings, self._light_id, shaped, temperature_shaped)
+        brightness, kelvin = light_targets(
+            curve_settings, self._light_id, shaped, temperature_shaped,
+            supported_kelvin_range(self.hass.states.get(self._light_id)),
+        )
         return {
             "light": self._light_id,
             "target_brightness_pct": brightness,

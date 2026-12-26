@@ -115,10 +115,11 @@ class CommandFailureTests(unittest.IsolatedAsyncioTestCase):
             await self.update()
         self.assertEqual(self.data['pl_turn_on_pending'], {'light.dead'})
 
-    async def test_cancellation_still_propagates(self):
+    async def test_cancellation_stops_the_update_but_not_its_caller(self):
         self.hass.services.async_call.side_effect = asyncio.CancelledError()
-        with self.assertRaises(asyncio.CancelledError):
-            await self.update()
+        await self.update()
+        # The second command group was not sent.
+        self.assertEqual(self.hass.services.async_call.await_count, 1)
         self.assertFalse(self.data.get('pl_last_applied'))
         self.assertFalse(self.data['pl_update_tasks'])
 

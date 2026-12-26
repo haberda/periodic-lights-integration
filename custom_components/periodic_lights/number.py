@@ -4,9 +4,9 @@ from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 
 from .const import (
     ATTR_BOOST_DURATION,
@@ -26,7 +26,7 @@ from .const import (
 )
 from .runtime import get_entry_data
 from .entity import PeriodicLightsEntity, PeriodicLightsLightEntity
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from .const import SIGNAL_REFRESH_ENTITIES
 
 from .light_control import async_update_lights_for_entry
@@ -183,17 +183,16 @@ class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity
         safe_light_id = light_id.replace(".", "_")
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{safe_light_id}_{unique_suffix}"
 
-        root = self.entry_data
-        lights_data = root.setdefault(ATTR_LIGHT_SETTINGS, {})
-        light_data = lights_data.setdefault(self._light_id, {})
 
-        if self._key in light_data:
-            initial = light_data[self._key]
-        else:
-            initial = root.get(self._global_key)
+    def _own_settings(self) -> dict[str, Any]:
+        """This light's own limits; a key is present only once its value has been set."""
+        return self.entry_data.setdefault(ATTR_LIGHT_SETTINGS, {}).setdefault(self._light_id, {})
 
-        self._attr_native_value = float(initial) if initial is not None else None
-
+    @property
+    def native_value(self) -> float | None:
+        """The light's own limit, or the setup's while none has been set."""
+        value = self._own_settings().get(self._key, self.entry_data.get(self._global_key))
+        return float(value) if value is not None else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -202,9 +201,19 @@ class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity
             "light": self._light_id,
         }
 
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Store whether the value is the light's own, which the state does not show."""
+        return RestoredExtraData({"own_value": self._key in self._own_settings()})
+
     async def async_added_to_hass(self) -> None:
-        """Restore last per-light value and push it back into runtime data."""
+        """Restore the light's own limit, if it had one, and follow the setup's otherwise."""
         await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}", self._handle_refresh
+            )
+        )
 
         last_state = await self.async_get_last_state()
         if last_state is None or last_state.state in ("unknown", "unavailable"):
@@ -215,25 +224,28 @@ class _BasePerLightNumber(PeriodicLightsLightEntity, RestoreEntity, NumberEntity
         except (TypeError, ValueError):
             return
 
-        root = get_entry_data(self.hass, self._entry_id)
-        if root is not None:
-            lights_data = root.setdefault(ATTR_LIGHT_SETTINGS, {})
-            light_data = lights_data.setdefault(self._light_id, {})
-            light_data[self._key] = value
+        extra = await self.async_get_last_extra_data()
+        if extra is not None:
+            own_value = bool(extra.as_dict().get("own_value"))
+        else:
+            # Saved before 0.6.5, which did not record this. A value equal to the setup's
+            # was most likely never set. The setup's own entities come first in this
+            # platform, so they have restored their values.
+            own_value = value != self.entry_data.get(self._global_key)
+        if not own_value:
+            return
 
-        self._attr_native_value = value
+        self._own_settings()[self._key] = value
         self.async_write_ha_state()
         async_dispatcher_send(self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}")
 
-    async def async_set_native_value(self, value: float) -> None:
-        """Update the per-light override in runtime data."""
-        root = get_entry_data(self.hass, self._entry_id)
-        if root is not None:
-            lights_data = root.setdefault(ATTR_LIGHT_SETTINGS, {})
-            light_data = lights_data.setdefault(self._light_id, {})
-            light_data[self._key] = value
+    @callback
+    def _handle_refresh(self) -> None:
+        self.async_write_ha_state()
 
-        self._attr_native_value = value
+    async def async_set_native_value(self, value: float) -> None:
+        """Give the light its own limit."""
+        self._own_settings()[self._key] = value
         self.async_write_ha_state()
         async_dispatcher_send(self.hass, f"{SIGNAL_REFRESH_ENTITIES}_{self._entry_id}")
 

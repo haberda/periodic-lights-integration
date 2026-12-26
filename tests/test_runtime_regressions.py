@@ -61,8 +61,8 @@ class SplitUpdateTests(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(self.control.async_update_lights_for_entry(self.hass, 'entry', force=True))
             await waiting.wait()
             self.control.cancel_pending_light_updates(self.data)
-            with self.assertRaises(asyncio.CancelledError):
-                await task
+            # The caller may be a script; it carries on.
+            await task
         self.assertEqual(len(self.calls), 1)
         self.assertFalse(self.data['pl_update_tasks'])
 

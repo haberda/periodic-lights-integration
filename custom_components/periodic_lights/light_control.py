@@ -21,6 +21,9 @@ from .const import (
     ATTR_EXPECTED_CHANGES,
     ATTR_LAST_APPLIED,
     ATTR_LAST_COMMAND_SENT,
+    ATTR_RESTORING,
+    ATTR_UPDATE_GENERATION,
+    ATTR_UPDATE_HELD,
     ATTR_UPDATE_TASKS,
     DOMAIN,
     CONF_LIGHTS,
@@ -56,6 +59,7 @@ from .curve_math import apply_shaping, map_pct_to_range
 from .solar_curve import daily_pct
 
 from .curve_model import curve_at
+from .light_state import supported_kelvin_range
 
 from .temperature_curve import temperature_curve_settings
 
@@ -213,8 +217,15 @@ def light_adaptation_status(hass: HomeAssistant, data: dict[str, Any], light_id:
     return "adapting"
 
 
-def light_targets(data: dict[str, Any], light_id: str, shaped: float, temperature_shaped: float) -> tuple[int | None, int | None]:
-    """Calculate command targets, including bedtime and per-light ranges."""
+def light_targets(
+    data: dict[str, Any], light_id: str, shaped: float, temperature_shaped: float,
+    kelvin_range: tuple[int, int] | None = None,
+) -> tuple[int | None, int | None]:
+    """Calculate command targets, including bedtime, per-light ranges, and the bulb's limits.
+
+    kelvin_range is what the light supports. A light asked for more stops at its limit
+    and reports that, which would not match the target.
+    """
     settings = data.get(ATTR_LIGHT_SETTINGS, {}).get(light_id, {})
     def value(key, default):
         return float(settings.get(key, data.get(key, default)))
@@ -230,6 +241,8 @@ def light_targets(data: dict[str, Any], light_id: str, shaped: float, temperatur
         target = map_pct_to_range(temperature_pct, value(CONF_MIN_KELVIN, DEFAULT_MIN_KELVIN), value(CONF_MAX_KELVIN, DEFAULT_MAX_KELVIN))
         if target > 0:
             kelvin = round(target)
+            if kelvin_range is not None:
+                kelvin = max(kelvin_range[0], min(kelvin_range[1], kelvin))
     return brightness, kelvin
 
 
@@ -242,28 +255,40 @@ def cancel_pending_light_updates(entry_data: dict[str, Any]) -> None:
 async def async_update_lights_for_entry(
     hass: HomeAssistant, entry_id: str, *, force: bool = False,
 ) -> None:
-    """Track in-flight updates so disabling or unloading can cancel them."""
+    """Update the lights in a task of its own, which disabling or unloading can cancel.
+
+    The caller may be someone's script, waiting for a button press to finish. It must
+    not be cancelled along with the update, so it only waits for the task.
+    """
     entry_data = get_entry_data(hass, entry_id)
     if entry_data is None:
         return
     if entry_data.get(ATTR_APPLYING_SETTINGS):
         # Applying several settings ends with one forced update.
         return
+    if entry_data.get(ATTR_RESTORING):
+        if force:
+            entry_data[ATTR_UPDATE_HELD] = True
+        return
     tasks = entry_data.setdefault(ATTR_UPDATE_TASKS, set())
     # A long split transition must finish before another periodic update starts.
     if tasks and not force:
         return
-    task = asyncio.current_task()
+    task = asyncio.create_task(
+        _async_run_update(hass, entry_id, force=force), name=f"{DOMAIN} update {entry_id}"
+    )
     tasks.add(task)
+    task.add_done_callback(tasks.discard)
+    await asyncio.wait({task})
+
+
+async def _async_run_update(hass: HomeAssistant, entry_id: str, *, force: bool) -> None:
     try:
         await _async_update_lights_for_entry(hass, entry_id, force=force)
     except Exception:
-        # Most callers are fire-and-forget tasks; log with context instead of
-        # leaving "Task exception was never retrieved". CancelledError is not
+        # Nothing reads this task's result; log with context. CancelledError is not
         # an Exception, so unload and shutdown still cancel the update.
         _LOGGER.exception("Periodic Lights update failed | entry_id=%s force=%s", entry_id, force)
-    finally:
-        tasks.discard(task)
 
 
 async def _async_update_lights_for_entry(
@@ -290,6 +315,12 @@ async def _async_update_lights_for_entry(
         return
 
     now = dt_util.utcnow()
+    # A forced update covers every light with current targets, so it replaces any update
+    # still under way. Without this, a split update waiting out its brightness step
+    # would send its older color temperature after the newer one.
+    if force:
+        entry_data[ATTR_UPDATE_GENERATION] = entry_data.get(ATTR_UPDATE_GENERATION, 0) + 1
+    generation = entry_data.get(ATTR_UPDATE_GENERATION, 0)
 
     transition = float(entry_data.get(CONF_TRANSITION, DEFAULT_TRANSITION))
     if entry_data.get(ATTR_LIVE_PREVIEW_SETTINGS) is not None:
@@ -321,7 +352,10 @@ async def _async_update_lights_for_entry(
     for light_id in lights:
         if light_adaptation_status(hass, entry_data, light_id) != "adapting":
             continue
-        desired_bri, desired_kelvin = light_targets(curve_settings, light_id, pct_shaped, temperature_shaped)
+        desired_bri, desired_kelvin = light_targets(
+            curve_settings, light_id, pct_shaped, temperature_shaped,
+            supported_kelvin_range(hass.states.get(light_id)),
+        )
 
         if desired_bri is not None and desired_bri < 1:
             lights_to_turn_off.append((light_id, transition))
@@ -340,6 +374,8 @@ async def _async_update_lights_for_entry(
         # State may change while a split update waits for its first transition.
         current = get_entry_data(hass, entry_id)
         if current is not entry_data or not current.get(ATTR_ENABLED, True):
+            return
+        if current.get(ATTR_UPDATE_GENERATION, 0) != generation:
             return
         if "color_temp_kelvin" in data and not current.get(ATTR_COLOR_TEMP_ENABLED, True):
             data = {key: value for key, value in data.items() if key != "color_temp_kelvin"}

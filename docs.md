@@ -101,7 +101,12 @@ Each configured light also gets **per-light**:
 - Min Kelvin
 - Max Kelvin
 
-These start disabled but can be enabled via Entity Registry.
+These start disabled but can be enabled via Entity Registry. Each shows and follows the
+setup's value until you set it. Once set, the light keeps its own limit, even if it
+equals the setup's. Limits saved by versions before 0.6.5 count as set only if they
+differ from the setup's value.
+
+Color temperature targets also stay within the range the light itself reports.
 
 #### Shaping function select
 
@@ -383,6 +388,8 @@ changed, no command is sent. Split updates also skip unchanged channels and do n
 wait for a brightness transition when only temperature needs updating.
 
 Forced updates (including the clear-overrides button) still resend current targets.
+A forced update replaces one still under way, so the rest of a split update is not sent
+after newer values.
 The cache is runtime-only and is cleared by the existing off/on, unavailable,
 disable, and clear-overrides handling. Failed service calls are retried on a later
 update. A light that has not answered 30 seconds after its transition should have ended
