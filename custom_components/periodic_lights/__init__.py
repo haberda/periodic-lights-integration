@@ -56,6 +56,8 @@ from .const import (
     SIGNAL_REFRESH_ENTITIES,
     ATTR_LIGHT_ON_LISTENER,
     ATTR_OVERRIDDEN_LIGHTS,
+    ATTR_RESTORING,
+    ATTR_UPDATE_HELD,
     ATTR_TURN_ON_PENDING,
     ATTR_TURN_ON_CONTEXT,
     ATTR_TURN_ON_PENDING_UNTIL,
@@ -622,9 +624,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry_state[ATTR_STOP_LIGHT_UPDATES] = _stop_update_timer
     entry.async_on_unload(_stop_update_timer)
 
+    # Until every platform has restored its values, an update would use defaults for some:
+    # the wrong ranges, or a disabled setup treated as enabled.
+    entry_state[ATTR_RESTORING] = True
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry_state.pop(ATTR_RESTORING, None)
+    if entry_state.pop(ATTR_UPDATE_HELD, False):
+        hass.async_create_task(async_update_lights_for_entry(hass, entry.entry_id, force=True))
     _reschedule_light_updates()
-
 
     # ---- Post-start refresh: area may be incomplete during early startup ----
     def _apply_effective_lights(new_lights: list[str]) -> None:

@@ -34,6 +34,7 @@ from .const import (
     DOMAIN,
     SHAPING_FUNCTIONS,
 )
+from .light_state import supported_kelvin_range
 from .live_preview import (
     async_start_live_preview,
     async_stop_live_preview,
@@ -156,7 +157,8 @@ def ws_simulate(
     day_start = dt_util.start_of_local_day(day)
     day_end = dt_util.start_of_local_day(day + timedelta(days=1))
     points = simulate_day(
-        settings, day_start, day_end, cycle, timedelta(minutes=msg["step_minutes"]), light_id
+        settings, day_start, day_end, cycle, timedelta(minutes=msg["step_minutes"]), light_id,
+        supported_kelvin_range(hass.states.get(light_id)) if light_id is not None else None,
     )
     connection.send_result(
         msg["id"],

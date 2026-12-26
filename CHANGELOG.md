@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.5
+
+### Fixed
+
+- With split brightness/color updates on, a newer update, such as bedtime, is no longer
+  followed by the older update's color temperature.
+- Turning a setup off no longer cancels a script or automation that is waiting for
+  **Clear overrides and update** to finish.
+- A boost restored after a restart or reload no longer sends one update with the setup's
+  original ranges before the saved ones load.
+- A per-light limit follows the setup's value until you set it. Before, enabling one
+  fixed it at the value it showed after the next reload.
+- Color temperature targets stay within the range each light supports, so a light that
+  reports its own limit late is no longer marked as manually overridden.
+
 ## 0.6.4
 
 ### Changed

@@ -82,14 +82,15 @@ def simulation_settings(
 
 
 def target_at(
-    settings: dict[str, Any], at: datetime, cycle: SolarCycle, light_id: str | None = None
+    settings: dict[str, Any], at: datetime, cycle: SolarCycle, light_id: str | None = None,
+    kelvin_range: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Return the curve and the command values a light would get at a local time."""
     timestamp = at.timestamp()
     effective = effective_settings(settings, timestamp)
     point = curve_at(effective, at, cycle)
     brightness_pct, kelvin = light_targets(
-        effective, light_id, point.shaped, point.temperature_shaped
+        effective, light_id, point.shaped, point.temperature_shaped, kelvin_range
     )
     return {
         "time": at.isoformat(),
@@ -114,13 +115,14 @@ def simulate_day(
     cycle: SolarCycle,
     step: timedelta,
     light_id: str | None = None,
+    kelvin_range: tuple[int, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Sample from local midnight to the next, stepping in real time across DST."""
     points = []
     at = day_start.astimezone(UTC)
     finish = day_end.astimezone(UTC)
     while at <= finish:
-        points.append(target_at(settings, at.astimezone(day_start.tzinfo), cycle, light_id))
+        points.append(target_at(settings, at.astimezone(day_start.tzinfo), cycle, light_id, kelvin_range))
         at += step
     return points
 

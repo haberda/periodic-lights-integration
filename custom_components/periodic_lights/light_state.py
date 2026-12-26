@@ -62,6 +62,18 @@ def color_temp_kelvin(state) -> int | None:
         return None
 
 
+def supported_kelvin_range(state) -> tuple[int, int] | None:
+    """The color temperatures a light says it supports, or None if it does not say."""
+    if state is None:
+        return None
+    try:
+        low = round(float(state.attributes.get("min_color_temp_kelvin")))
+        high = round(float(state.attributes.get("max_color_temp_kelvin")))
+    except (TypeError, ValueError):
+        return None
+    return (low, high) if 0 < low <= high else None
+
+
 def in_color_mode(state) -> bool:
     """Return whether the light reports a color, and so has no color temperature."""
     return state is not None and state.attributes.get("color_mode") in _COLOR_MODES
